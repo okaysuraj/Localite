@@ -33,6 +33,7 @@ public class SecurityConfig {
             }))
             .csrf(csrf -> csrf.disable())
             .authorizeHttpRequests(auth -> auth
+                .requestMatchers("/api/auth/sync-user").authenticated()
                 .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/events", "/api/events/**", "/api/categories", "/api/categories/**").permitAll()
                 .requestMatchers("/api/auth/**", "/ws/**", "/api/ws/**").permitAll()
                 .anyRequest().authenticated()

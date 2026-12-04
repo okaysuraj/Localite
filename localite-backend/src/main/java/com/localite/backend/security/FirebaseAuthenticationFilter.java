@@ -9,7 +9,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -20,6 +19,8 @@ import org.slf4j.LoggerFactory;
 
 @Component
 public class FirebaseAuthenticationFilter extends OncePerRequestFilter {
+    private final com.localite.backend.repository.UserRepository users;
+    public FirebaseAuthenticationFilter(com.localite.backend.repository.UserRepository users){this.users=users;}
     private static final Logger logger = LoggerFactory.getLogger(FirebaseAuthenticationFilter.class);
 
     @Override
@@ -33,14 +34,23 @@ public class FirebaseAuthenticationFilter extends OncePerRequestFilter {
 
             try {
                 // Verify the ID token with Firebase
-                FirebaseToken decodedToken = FirebaseAuth.getInstance().verifyIdToken(idToken);
+                FirebaseToken decodedToken = FirebaseAuth.getInstance().verifyIdToken(idToken, true);
+                if (!Boolean.TRUE.equals(decodedToken.getClaims().get("email_verified"))) {
+                    response.setStatus(403);
+                    response.getWriter().write("Verify your email before continuing.");
+                    return;
+                }
                 String firebaseUid = decodedToken.getUid();
+                if(users.findByFirebaseUid(firebaseUid).filter(com.localite.backend.model.User::isBanned).isPresent()){
+                    response.setStatus(403);response.getWriter().write("This account is unavailable.");return;
+                }
 
                 // Controllers resolve the Firebase UID to a database user when needed.
                 UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                         firebaseUid, null, List.of());
                 
-                authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                // Provisioning reads email/name only from these verified Firebase claims.
+                authentication.setDetails(decodedToken);
 
                 // Set authentication in the security context
                 SecurityContextHolder.getContext().setAuthentication(authentication);

@@ -1,4 +1,5 @@
-import { View, Text, StyleSheet, SafeAreaView, TouchableOpacity, Platform } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useNavigation } from '@react-navigation/native';
 
@@ -88,7 +89,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fbf9f8',
   },
   header: {
-    paddingTop: Platform.OS === 'android' ? 40 : 16,
+    paddingTop: 16,
     paddingBottom: 16,
     alignItems: 'center',
     justifyContent: 'center',

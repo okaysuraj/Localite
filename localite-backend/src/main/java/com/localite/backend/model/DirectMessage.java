@@ -18,16 +18,19 @@ public class DirectMessage {
 
     @ManyToOne
     @JoinColumn(name = "sender_id")
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties({"email", "firebaseUid", "phoneNumber", "publicProfile", "liveActivity", "preciseLocation", "pushInvitations", "pushMessages", "pushLocation", "safetyAlerts", "emailDigest", "admin", "banned", "badges", "profileBoostedUntil"})
     private User sender;
 
     @ManyToOne
     @JoinColumn(name = "receiver_id")
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties({"email", "firebaseUid", "phoneNumber", "publicProfile", "liveActivity", "preciseLocation", "pushInvitations", "pushMessages", "pushLocation", "safetyAlerts", "emailDigest", "admin", "banned", "badges", "profileBoostedUntil"})
     private User receiver;
 
+    @jakarta.persistence.Column(length=4000)
     private String content;
     
     private String messageType = "TEXT"; // TEXT, VOICE, LOCATION
-    private String metadata; // URL for audio, or lat,lng for location
+    @jakarta.persistence.Column(length=2048) private String metadata; // URL for audio, or lat,lng for location
 
     private LocalDateTime sentAt;
 

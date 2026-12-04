@@ -3,7 +3,6 @@ import {
   StyleSheet,
   Text,
   View,
-  SafeAreaView,
   TouchableOpacity,
   Animated,
   Easing,
@@ -11,7 +10,7 @@ import {
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import MapView, { Marker } from 'react-native-maps';
 import Svg, { Circle } from 'react-native-svg';
 import * as Location from 'expo-location';
@@ -111,7 +110,7 @@ export default function EmergencySOSScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <SafeAreaView style={styles.appBarSafe}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.appBarSafe}>
         <View style={styles.appBar}>
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.iconBtn}>
             <Ionicons name="close" size={24} color="#ffffff" />

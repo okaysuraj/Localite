@@ -21,15 +21,16 @@ import java.util.stream.Collectors;
 public class MatchmakingController {
 
     private final UserRepository userRepository;
+    private final com.localite.backend.service.AccessService access;
     private final EventRepository eventRepository;
     private final RsvpRepository rsvpRepository;
     private final MatchResultRepository matchResultRepository;
 
-    public MatchmakingController(UserRepository userRepository, EventRepository eventRepository, RsvpRepository rsvpRepository, MatchResultRepository matchResultRepository) {
+    public MatchmakingController(UserRepository userRepository, EventRepository eventRepository, RsvpRepository rsvpRepository, MatchResultRepository matchResultRepository, com.localite.backend.service.AccessService access) {
         this.userRepository = userRepository;
         this.eventRepository = eventRepository;
         this.rsvpRepository = rsvpRepository;
-        this.matchResultRepository = matchResultRepository;
+        this.matchResultRepository = matchResultRepository;this.access=access;
     }
 
     @GetMapping("/users")
@@ -45,21 +46,13 @@ public class MatchmakingController {
         List<Map<String, Object>> scoredUsers = new ArrayList<>();
 
         for (User user : allUsers) {
-            if (user.getId().equals(current.getId())) continue;
+            if (user.getId().equals(current.getId()) || user.isBanned() || access.blocked(current.getId(),user.getId())) continue;
 
             int score = calculateUserMatchScore(current, user);
             
             // Only suggest users with a score > 0
             if (score > 0) {
-                scoredUsers.add(Map.of(
-                    "id", user.getId(),
-                    "username", user.getUsername(),
-                    "profilePhotoUrl", user.getProfilePhotoUrl() != null ? user.getProfilePhotoUrl() : "",
-                    "bio", user.getBio() != null ? user.getBio() : "",
-                    "sportsInterests", user.getSportsInterests() != null ? user.getSportsInterests() : "",
-                    "neighborhood", user.getNeighborhood() != null ? user.getNeighborhood() : "",
-                    "matchScore", score
-                ));
+                var view=com.localite.backend.dto.ProfileView.publicProfile(user);view.put("matchScore",score);scoredUsers.add(view);
             }
         }
 
@@ -83,6 +76,7 @@ public class MatchmakingController {
         List<Map<String, Object>> scoredEvents = new ArrayList<>();
 
         for (Event event : allEvents) {
+            if(!access.canViewEvent(event,current))continue;
             int score = calculateEventMatchScore(current, event);
             
             // Add a score attribute to event response
@@ -163,22 +157,22 @@ public class MatchmakingController {
         return score;
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @PostMapping("/events/{eventId}/teams")
     public ResponseEntity<?> assignTeam(Principal principal, @PathVariable Long eventId, @RequestBody Map<String, Object> payload) {
         if (principal == null) return ResponseEntity.status(401).body("Unauthorized");
         
+        access.host(eventId,principal);
         String targetUserIdStr = (String) payload.get("userId");
         String teamName = (String) payload.get("team");
         
-        if (targetUserIdStr == null || teamName == null) return ResponseEntity.badRequest().body("Missing userId or team");
+        if (targetUserIdStr == null || teamName == null || teamName.length()>80) return ResponseEntity.badRequest().body("Missing userId or team");
         
         Optional<Event> eventOpt = eventRepository.findById(eventId);
         if (eventOpt.isEmpty()) return ResponseEntity.notFound().build();
         
         // Find RSVP
-        Optional<Rsvp> rsvpOpt = rsvpRepository.findAll().stream()
-            .filter(r -> r.getEvent().getId().equals(eventId) && r.getUser().getId().toString().equals(targetUserIdStr))
-            .findFirst();
+        Optional<Rsvp> rsvpOpt = rsvpRepository.findByEventIdAndUserId(eventId,Long.valueOf(targetUserIdStr)).filter(r -> r.getStatus()==com.localite.backend.model.RsvpStatus.GOING || r.getStatus()==com.localite.backend.model.RsvpStatus.ATTENDED);
             
         if (rsvpOpt.isEmpty()) return ResponseEntity.badRequest().body("User has not RSVPed to this event");
         
@@ -190,31 +184,8 @@ public class MatchmakingController {
     }
 
     @PostMapping("/events/{eventId}/result")
-    public ResponseEntity<?> submitMatchResult(Principal principal, @PathVariable Long eventId, @RequestBody Map<String, Object> payload) {
-        if (principal == null) return ResponseEntity.status(401).body("Unauthorized");
-        
-        Optional<Event> eventOpt = eventRepository.findById(eventId);
-        if (eventOpt.isEmpty()) return ResponseEntity.notFound().build();
-        Event event = eventOpt.get();
-        
-        // Only host can submit results for now
-        if (!event.getHost().getFirebaseUid().equals(principal.getName())) {
-            return ResponseEntity.status(403).body("Only the host can submit match results");
-        }
-        
-        String winnerIdStr = (String) payload.get("winnerId");
-        String loserIdStr = (String) payload.get("loserId");
-        String score = (String) payload.get("score");
-        
-        Optional<User> winner = userRepository.findById(Long.parseLong(winnerIdStr));
-        Optional<User> loser = userRepository.findById(Long.parseLong(loserIdStr));
-        
-        if (winner.isEmpty() || loser.isEmpty()) return ResponseEntity.badRequest().body("Winner or loser not found");
-        
-        MatchResult result = new MatchResult(event, winner.get(), loser.get(), score);
-        matchResultRepository.save(result);
-        
-        return ResponseEntity.ok(result);
+    public ResponseEntity<?> submitMatchResult() {
+        return ResponseEntity.status(410).body(Map.of("message","Submit confirmed results through /api/leaderboard/submit-result."));
     }
 
     @GetMapping("/history/{userId}")
@@ -237,6 +208,6 @@ public class MatchmakingController {
         // Sort by date descending
         response.sort((a, b) -> ((String) b.get("date")).compareTo((String) a.get("date")));
         
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(response.stream().limit(100).toList());
     }
 }

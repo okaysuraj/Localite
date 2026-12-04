@@ -1,12 +1,11 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   TouchableOpacity,
   ScrollView,
   Image,
-  Platform,
 } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useNavigation } from '@react-navigation/native';
@@ -182,7 +181,7 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 2,
     zIndex: 10,
-    paddingTop: Platform.OS === 'android' ? 40 : 12,
+    paddingTop: 12,
   },
   headerLeft: {
     flexDirection: 'row',

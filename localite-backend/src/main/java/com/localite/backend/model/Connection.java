@@ -20,10 +20,12 @@ public class Connection {
 
     @ManyToOne
     @JoinColumn(name = "requester_id")
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties({"email", "firebaseUid", "phoneNumber", "publicProfile", "liveActivity", "preciseLocation", "pushInvitations", "pushMessages", "pushLocation", "safetyAlerts", "emailDigest", "admin", "banned", "badges", "profileBoostedUntil"})
     private User requester;
 
     @ManyToOne
     @JoinColumn(name = "receiver_id")
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties({"email", "firebaseUid", "phoneNumber", "publicProfile", "liveActivity", "preciseLocation", "pushInvitations", "pushMessages", "pushLocation", "safetyAlerts", "emailDigest", "admin", "banned", "badges", "profileBoostedUntil"})
     private User receiver;
 
     @Enumerated(EnumType.STRING)

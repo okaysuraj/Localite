@@ -26,12 +26,13 @@ public class LeaderboardController {
     private final MatchResultRepository matchResultRepository;
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
+    private final com.localite.backend.repository.RsvpRepository rsvps;
 
-    public LeaderboardController(SportProfileRepository sportProfileRepository, MatchResultRepository matchResultRepository, EventRepository eventRepository, UserRepository userRepository) {
+    public LeaderboardController(SportProfileRepository sportProfileRepository, MatchResultRepository matchResultRepository, EventRepository eventRepository, UserRepository userRepository,com.localite.backend.repository.RsvpRepository rsvps) {
         this.sportProfileRepository = sportProfileRepository;
         this.matchResultRepository = matchResultRepository;
         this.eventRepository = eventRepository;
-        this.userRepository = userRepository;
+        this.userRepository = userRepository;this.rsvps=rsvps;
     }
 
     @GetMapping({"", "/{sport}"})
@@ -61,6 +62,7 @@ public class LeaderboardController {
         return ResponseEntity.ok(response);
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @PostMapping("/submit-result")
     public ResponseEntity<?> submitMatchResult(@RequestBody Map<String, Object> payload, Principal principal) {
         if (principal == null) return ResponseEntity.status(401).body("Unauthorized");
@@ -68,12 +70,14 @@ public class LeaderboardController {
         Optional<User> currentUserOpt = userRepository.findByFirebaseUid(principal.getName());
         if (currentUserOpt.isEmpty()) return ResponseEntity.status(401).body("User not found");
         
+        if(payload.get("eventId")==null || payload.get("winnerId")==null || payload.get("loserId")==null)throw new IllegalArgumentException("Select an event and both players.");
         Long eventId = Long.valueOf(payload.get("eventId").toString());
         Long winnerId = Long.valueOf(payload.get("winnerId").toString());
         Long loserId = Long.valueOf(payload.get("loserId").toString());
         String score = (String) payload.get("score");
         
-        Optional<Event> eventOpt = eventRepository.findById(eventId);
+        if(winnerId.equals(loserId) || score==null || score.isBlank() || score.length()>80)throw new IllegalArgumentException("Choose two different players and a valid score.");
+        Optional<Event> eventOpt = eventRepository.findLockedById(eventId);
         if (eventOpt.isEmpty()) return ResponseEntity.badRequest().body("Event not found");
         
         Event event = eventOpt.get();
@@ -89,12 +93,19 @@ public class LeaderboardController {
             return ResponseEntity.badRequest().body("Winner or Loser not found");
         }
         
+        if(!matchResultRepository.findByEventId(eventId).isEmpty())throw new IllegalArgumentException("A result has already been published for this event.");
+        for(Long player:List.of(winnerId,loserId)){
+            var reservation=rsvps.findByEventIdAndUserId(eventId,player);
+            if(reservation.isEmpty() || !(reservation.get().getStatus()==com.localite.backend.model.RsvpStatus.GOING || reservation.get().getStatus()==com.localite.backend.model.RsvpStatus.ATTENDED))
+                throw new IllegalArgumentException("Both players must have confirmed reservations for this event.");
+        }
+        userRepository.findLockedById(Math.min(winnerId,loserId));userRepository.findLockedById(Math.max(winnerId,loserId));
         // Save Match Result
         MatchResult matchResult = new MatchResult(event, winnerOpt.get(), loserOpt.get(), score);
         matchResultRepository.save(matchResult);
         
         // Update Leaderboards
-        String sport = event.getCategory(); // Assuming category is the sport
+        String sport = java.util.Objects.toString(event.getCategory(),"General"); // Assuming category is the sport
         
         SportProfile winnerProfile = sportProfileRepository.findByUserAndSportName(winnerOpt.get(), sport)
                 .orElse(new SportProfile(winnerOpt.get(), sport, "Beginner"));

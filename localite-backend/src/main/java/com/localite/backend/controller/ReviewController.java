@@ -33,17 +33,19 @@ public class ReviewController {
         this.rsvpRepository = rsvpRepository;
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @PostMapping("/events/{eventId}/reviews")
     public ResponseEntity<?> submitReview(@PathVariable Long eventId, @RequestBody ReviewRequest request, Principal principal) {
         if (principal == null) return ResponseEntity.status(401).body("Unauthorized");
+        if (request.getRating()<1 || request.getRating()>5 || (request.getComment()!=null && request.getComment().length()>255)) throw new IllegalArgumentException("Choose a rating from 1 to 5 and a comment up to 255 characters.");
 
         Optional<User> reviewerOpt = userRepository.findByFirebaseUid(principal.getName());
-        Optional<Event> eventOpt = eventRepository.findById(eventId);
+        Optional<Event> eventOpt = eventRepository.findLockedById(eventId);
 
         if (reviewerOpt.isPresent() && eventOpt.isPresent()) {
             User reviewer = reviewerOpt.get();
             Event event = eventOpt.get();
-            User host = event.getHost();
+            User host = userRepository.findLockedById(event.getHost().getId()).orElseThrow();
 
             if (reviewer.getId().equals(host.getId())) {
                 return ResponseEntity.badRequest().body("Hosts cannot review their own events");
@@ -80,7 +82,7 @@ public class ReviewController {
 
     @GetMapping("/users/{userId}/reviews")
     public ResponseEntity<List<Review>> getUserReviews(@PathVariable Long userId) {
-        return ResponseEntity.ok(reviewRepository.findByHostId(userId));
+        return ResponseEntity.ok(reviewRepository.findByHostId(userId).stream().limit(100).toList());
     }
 }
 

@@ -10,6 +10,10 @@ import org.springframework.data.repository.query.Param;
 
 @Repository
 public interface EventRepository extends JpaRepository<Event, Long> {
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from Event e where e.id = :id")
+    java.util.Optional<Event> findLockedById(@Param("id") Long id);
+    List<Event> findByImageUrl(String imageUrl);
     List<Event> findByCategory(String category);
     List<Event> findByHostId(Long hostId);
 

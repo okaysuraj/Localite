@@ -26,9 +26,11 @@ public class EventScheduleService {
         String seriesId = UUID.randomUUID().toString();
         event.setSeriesId(seriesId);
         LocalDateTime date = event.getDate();
+        Event first = null;
 
         for (int count = 0; count < MAX_OCCURRENCES && !date.isAfter(event.getRecurrenceEndDate()); count++) {
-            eventRepository.save(copyOccurrence(event, date));
+            Event saved = eventRepository.save(copyOccurrence(event, date));
+            if (first == null) first = saved;
             LocalDateTime nextDate = switch (event.getRecurrence()) {
                 case "DAILY" -> date.plusDays(1);
                 case "WEEKLY" -> date.plusWeeks(1);
@@ -40,7 +42,8 @@ public class EventScheduleService {
         }
 
         // The API returns the series template; each saved occurrence has its own ID.
-        return event;
+        if (first == null) throw new IllegalArgumentException("The recurrence must include at least one event.");
+        return first;
     }
 
     private Event copyOccurrence(Event template, LocalDateTime date) {

@@ -22,15 +22,16 @@ import java.util.Optional;
 public class EventMediaController {
 
     private final EventMediaRepository eventMediaRepository;
+    private final com.localite.backend.service.AccessService access;
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
     private final RsvpRepository rsvpRepository;
 
-    public EventMediaController(EventMediaRepository eventMediaRepository, EventRepository eventRepository, UserRepository userRepository, RsvpRepository rsvpRepository) {
+    public EventMediaController(EventMediaRepository eventMediaRepository, EventRepository eventRepository, UserRepository userRepository, RsvpRepository rsvpRepository,com.localite.backend.service.AccessService access) {
         this.eventMediaRepository = eventMediaRepository;
         this.eventRepository = eventRepository;
         this.userRepository = userRepository;
-        this.rsvpRepository = rsvpRepository;
+        this.rsvpRepository = rsvpRepository;this.access=access;
     }
 
     @PostMapping("/{eventId}/media")
@@ -71,8 +72,9 @@ public class EventMediaController {
     }
 
     @GetMapping("/{eventId}/media")
-    public ResponseEntity<List<EventMedia>> getEventMedia(@PathVariable Long eventId) {
-        return ResponseEntity.ok(eventMediaRepository.findByEventIdOrderByUploadedAtDesc(eventId));
+    public ResponseEntity<List<EventMedia>> getEventMedia(@PathVariable Long eventId,Principal principal) {
+        access.participant(eventId,principal);
+        return ResponseEntity.ok(eventMediaRepository.findByEventIdOrderByUploadedAtDesc(eventId).stream().limit(100).toList());
     }
 }
 

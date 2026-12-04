@@ -1,9 +1,9 @@
 import { useState } from 'react';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   TouchableOpacity,
   ScrollView,
   Image,
@@ -238,7 +238,7 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 2,
     zIndex: 10,
-    paddingTop: Platform.OS === 'android' ? 40 : 12,
+    paddingTop: 12,
   },
   iconBtn: { padding: 4 },
   headerTitle: {

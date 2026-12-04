@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   TouchableOpacity,
   ScrollView,
   Image,
@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import ProfileButton from '../../components/ProfileButton';
 import { useNavigation } from '@react-navigation/native';
 import { getEvents } from '../../services/api';
 
@@ -54,17 +55,7 @@ export default function EventsListScreen() {
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Localite</Text>
         </View>
-        <TouchableOpacity
-          style={styles.avatarWrap}
-          onPress={() => navigation.navigate('MyProfilePublicView')}
-        >
-          <Image
-            source={{
-              uri: 'https://lh3.googleusercontent.com/aida-public/AB6AXuB1Y-n2YcRrNy4qsaTAJFjQ499HF8WvakmbvkpiPKCTe1QpTCsJ8SaYV0rHDbOZDSYV0PHS6UoTvr0KlXVIFkCbHyJshsKkkqBYtpZ8sQApvTjXfvf9UiIGvhgUYdEI751BrXKNRhifju26Gy1A2_12zHjJTtM-hHfVAxg39KUJRgTN6xnw2UzcMK3S-PSpOzikXqP3-ptt6B3kjHAuCBpZLsHaBu794oSGQAb1amLMz3NdzLcsH5oGOw',
-            }}
-            style={styles.avatarImg}
-          />
-        </TouchableOpacity>
+        <ProfileButton />
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
@@ -184,7 +175,7 @@ export default function EventsListScreen() {
           <MaterialIcons name="storefront" size={24} color="rgba(68, 71, 77, 0.6)" />
           <Text style={styles.navText}>Places</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.navItem} onPress={() => navigation.navigate('MyProfilePublicView')}>
+        <TouchableOpacity style={styles.navItem} onPress={() => navigation.navigate('SettingsHome')}>
           <MaterialIcons name="person" size={24} color="rgba(68, 71, 77, 0.6)" />
           <Text style={styles.navText}>Profile</Text>
         </TouchableOpacity>
@@ -211,7 +202,7 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 2,
     zIndex: 10,
-    paddingTop: Platform.OS === 'android' ? 40 : 12,
+    paddingTop: 12,
   },
   headerLeft: {
     flexDirection: 'row',
@@ -224,18 +215,6 @@ const styles = StyleSheet.create({
     fontSize: 24,
     color: '#000',
     letterSpacing: -0.5,
-  },
-  avatarWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 2,
-    borderColor: '#fed488',
-    overflow: 'hidden',
-  },
-  avatarImg: {
-    width: '100%',
-    height: '100%',
   },
   content: {
     paddingTop: 24,

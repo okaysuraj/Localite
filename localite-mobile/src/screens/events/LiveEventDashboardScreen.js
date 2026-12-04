@@ -1,11 +1,10 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  SafeAreaView,
-  Platform,
   Image,
 } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -151,7 +150,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 24,
     paddingVertical: 12,
-    paddingTop: Platform.OS === 'android' ? 40 : 12,
+    paddingTop: 12,
     backgroundColor: '#fbf9f8',
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(0,0,0,0.05)',

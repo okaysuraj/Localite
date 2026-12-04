@@ -1,110 +1,62 @@
 package com.localite.backend.controller;
-
-import com.localite.backend.model.Event;
-import com.localite.backend.model.Message;
-import com.localite.backend.model.User;
-import com.localite.backend.repository.EventRepository;
+import com.localite.backend.model.*;
 import com.localite.backend.repository.MessageRepository;
-import com.localite.backend.repository.UserRepository;
-import org.springframework.http.ResponseEntity;
-import org.springframework.messaging.handler.annotation.DestinationVariable;
-import org.springframework.messaging.handler.annotation.MessageMapping;
-import org.springframework.messaging.handler.annotation.Payload;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
-import org.springframework.web.bind.annotation.*;
-
+import com.localite.backend.service.AccessService;
 import java.security.Principal;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.stream.Collectors;
+import java.util.*;
+import org.springframework.messaging.handler.annotation.*;
+import com.localite.backend.service.RealtimeEmitter;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/events")
-@CrossOrigin(origins = "*") // Allow requests from our React apps
 public class ChatController {
-
-    private final MessageRepository messageRepository;
-    private final EventRepository eventRepository;
-    private final UserRepository userRepository;
-    private final SimpMessagingTemplate messagingTemplate;
-
-    public ChatController(MessageRepository messageRepository, EventRepository eventRepository, UserRepository userRepository, SimpMessagingTemplate messagingTemplate) {
-        this.messageRepository = messageRepository;
-        this.eventRepository = eventRepository;
-        this.userRepository = userRepository;
-        this.messagingTemplate = messagingTemplate;
+    private final MessageRepository messages;
+    private final AccessService access;
+    private final com.localite.backend.repository.RsvpRepository rsvps;
+    private final com.localite.backend.service.NotificationService notifications;
+    private final com.localite.backend.service.AttachmentService attachments;
+    private final RealtimeEmitter live;
+    public ChatController(MessageRepository messages,AccessService access,RealtimeEmitter live,com.localite.backend.service.AttachmentService attachments, com.localite.backend.repository.RsvpRepository rsvps, com.localite.backend.service.NotificationService notifications) {
+        this.messages=messages; this.access=access; this.live=live;this.attachments=attachments;this.rsvps=rsvps;this.notifications=notifications;
     }
-
+    private Map<String,Object> view(Message msg) {
+        return Map.of("id",msg.getId(),"content",msg.getContent(),"sentAt",msg.getSentAt(),
+            "sender",msg.getSender().getUsername(),"senderId",msg.getSender().getId(),"messageType",msg.getMessageType()==null?"TEXT":msg.getMessageType(),"metadata",msg.getMetadata()==null?"":msg.getMetadata());
+    }
     @GetMapping("/{eventId}/messages")
-    public ResponseEntity<?> getMessages(@PathVariable Long eventId, Principal principal) {
-        if (principal == null) {
-            return ResponseEntity.status(401).body("Unauthorized");
-        }
-
-        List<Message> messages = messageRepository.findByEventIdOrderBySentAtAsc(eventId);
-        
-        List<Map<String, Object>> response = messages.stream().map(msg -> {
-            Map<String, Object> map = new java.util.HashMap<>();
-            map.put("id", msg.getId());
-            map.put("content", msg.getContent());
-            map.put("sentAt", msg.getSentAt());
-            map.put("sender", msg.getSender().getUsername());
-            return map;
-        }).collect(Collectors.toList());
-
-        return ResponseEntity.ok(response);
+    public List<Map<String,Object>> history(@PathVariable Long eventId,
+        @RequestParam(required=false) Long before, Principal principal) {
+        access.participant(eventId,principal);
+        List<Message> page=messages.findPage(eventId,before,org.springframework.data.domain.PageRequest.of(0,50));
+        return page.stream().sorted(Comparator.comparing(Message::getId)).map(this::view).toList();
     }
-
     @PostMapping("/{eventId}/messages")
-    public ResponseEntity<?> sendMessage(@PathVariable Long eventId, @RequestBody Map<String, String> payload, Principal principal) {
-        if (principal == null) {
-            return ResponseEntity.status(401).body("Unauthorized");
-        }
-
-        Optional<Event> eventOpt = eventRepository.findById(eventId);
-        Optional<User> userOpt = userRepository.findByFirebaseUid(principal.getName());
-        String content = payload.get("content");
-
-        if (eventOpt.isPresent() && userOpt.isPresent() && content != null && !content.trim().isEmpty()) {
-            Message message = new Message(eventOpt.get(), userOpt.get(), content);
-            messageRepository.save(message);
-            
-            Map<String, Object> responseMap = new java.util.HashMap<>();
-            responseMap.put("id", message.getId());
-            responseMap.put("content", message.getContent());
-            responseMap.put("sentAt", message.getSentAt());
-            responseMap.put("sender", message.getSender().getUsername());
-            
-            // Broadcast over STOMP
-            messagingTemplate.convertAndSend("/topic/events/" + eventId, (Object) responseMap);
-            
-            return ResponseEntity.ok(responseMap);
-        }
-
-        return ResponseEntity.badRequest().body("Invalid request");
+    @Transactional
+    public Map<String,Object> send(@PathVariable Long eventId,@RequestBody Map<String,String> payload,Principal principal) {
+        Event event=access.participant(eventId,principal); String content=payload.get("content");
+        if(content==null || content.isBlank() || content.length()>4000) throw new IllegalArgumentException("Messages must contain 1?4000 characters.");
+        String type=payload.getOrDefault("messageType","TEXT");
+        if(!List.of("TEXT","IMAGE","VOICE","LOCATION").contains(type))throw new IllegalArgumentException("Unsupported message type.");
+        attachments.validate(type,payload.get("metadata"),access.actor(principal).getId(),null,eventId);
+        Message draft=new Message(event,access.actor(principal),content.trim());
+        draft.setMessageType(type);draft.setMetadata(payload.get("metadata"));
+        Message msg=messages.save(draft);
+        Map<String,Object> response=view(msg);
+        live.convertAndSend("/topic/events/"+eventId,(Object)response);
+        java.util.Map<Long,User> recipients=new java.util.LinkedHashMap<>();
+        recipients.put(event.getHost().getId(),event.getHost());
+        rsvps.findByEventId(eventId).stream().filter(r->r.getStatus()==RsvpStatus.GOING||r.getStatus()==RsvpStatus.ATTENDED).limit(100)
+            .forEach(r->recipients.put(r.getUser().getId(),r.getUser()));
+        User sender=access.actor(principal);
+        for(User recipient:recipients.values())if(!recipient.getId().equals(sender.getId()) && !recipient.isBanned() && !access.blocked(sender.getId(),recipient.getId()))
+            notifications.create(recipient,"New message in an event chat.","LOCATION".equals(type)?"LOCATION":"CHAT","EventDetail",eventId);
+        return response;
     }
-
-    // WebSocket Endpoint for Chat
     @MessageMapping("/events/{eventId}/sendMessage")
-    public void handleWebSocketMessage(@DestinationVariable Long eventId, @Payload Map<String, String> payload, Principal principal) {
-        if (principal == null) return;
-        
-        Optional<Event> eventOpt = eventRepository.findById(eventId);
-        Optional<User> userOpt = userRepository.findByFirebaseUid(principal.getName());
-        String content = payload.get("content");
-        
-        if (eventOpt.isPresent() && userOpt.isPresent() && content != null && !content.trim().isEmpty()) {
-            Message message = new Message(eventOpt.get(), userOpt.get(), content);
-            messageRepository.save(message);
-            
-            Map<String, Object> responseMap = new java.util.HashMap<>();
-            responseMap.put("id", message.getId());
-            responseMap.put("content", message.getContent());
-            responseMap.put("sentAt", message.getSentAt());
-            responseMap.put("sender", message.getSender().getUsername());
-            
-            messagingTemplate.convertAndSend("/topic/events/" + eventId, (Object) responseMap);
-        }
+    @Transactional
+    public void sendLive(@DestinationVariable Long eventId,@Payload Map<String,String> payload,Principal principal) {
+        send(eventId,payload,principal);
     }
 }

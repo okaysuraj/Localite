@@ -22,17 +22,21 @@ import java.util.stream.Collectors;
 public class UserController {
 
     private final UserRepository userRepository;
+    private final com.localite.backend.service.AccessService access;
+    private final com.localite.backend.service.NotificationService notifications;
+    private final com.localite.backend.service.AccountDeletionService deletion;
     private final ConnectionRepository connectionRepository;
     private final NotificationRepository notificationRepository;
     private final com.localite.backend.repository.UserBlockRepository userBlockRepository;
 
-    public UserController(UserRepository userRepository, ConnectionRepository connectionRepository, NotificationRepository notificationRepository, com.localite.backend.repository.UserBlockRepository userBlockRepository) {
+    public UserController(UserRepository userRepository, ConnectionRepository connectionRepository, NotificationRepository notificationRepository, com.localite.backend.repository.UserBlockRepository userBlockRepository, com.localite.backend.service.AccessService access, com.localite.backend.service.NotificationService notifications, com.localite.backend.service.AccountDeletionService deletion) {
         this.userRepository = userRepository;
         this.connectionRepository = connectionRepository;
         this.notificationRepository = notificationRepository;
-        this.userBlockRepository = userBlockRepository;
+        this.userBlockRepository = userBlockRepository;this.access=access;this.notifications=notifications;this.deletion=deletion;
     }
 
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     @GetMapping("/me")
     public ResponseEntity<?> getCurrentUser(Principal principal) {
         if (principal == null) {
@@ -44,6 +48,7 @@ public class UserController {
         if (userOpt.isPresent()) {
             User user = userOpt.get();
             if (user.isBanned()) return ResponseEntity.status(403).body("Account is banned");
+            user.getBadges().size();
             return ResponseEntity.ok(user);
         }
 
@@ -51,17 +56,13 @@ public class UserController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<?> getUserById(@PathVariable Long id) {
-        Optional<User> userOpt = userRepository.findById(id);
-        if (userOpt.isPresent()) {
-            User user = userOpt.get();
-            return ResponseEntity.ok(user);
-        }
-        return ResponseEntity.notFound().build();
+    public Map<String,Object> getUserById(@PathVariable Long id, Principal principal) {
+        return com.localite.backend.dto.ProfileView.publicProfile(access.recipient(id,principal));
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @PutMapping("/me")
-    public ResponseEntity<?> updateProfile(@RequestBody User updatedUser, Principal principal) {
+    public ResponseEntity<?> updateProfile(@RequestBody com.localite.backend.dto.ProfileUpdate updatedUser, Principal principal) {
         if (principal == null) {
             return ResponseEntity.status(401).body("Unauthorized");
         }
@@ -71,29 +72,89 @@ public class UserController {
         if (userOpt.isPresent()) {
             User user = userOpt.get();
             if (user.isBanned()) return ResponseEntity.status(403).body("Account is banned");
-            if (updatedUser.getBio() != null) user.setBio(updatedUser.getBio());
-            if (updatedUser.getNeighborhood() != null) user.setNeighborhood(updatedUser.getNeighborhood());
-            if (updatedUser.getSportsInterests() != null) user.setSportsInterests(updatedUser.getSportsInterests());
-            if (updatedUser.getInterests() != null) user.setInterests(updatedUser.getInterests());
-            if (updatedUser.getAge() != null) user.setAge(updatedUser.getAge());
-            if (updatedUser.getGender() != null) user.setGender(updatedUser.getGender());
-            if (updatedUser.getProfilePhotoUrl() != null) user.setProfilePhotoUrl(updatedUser.getProfilePhotoUrl());
-            if (updatedUser.getLookingFor() != null) user.setLookingFor(updatedUser.getLookingFor());
-            if (updatedUser.getAvailability() != null) user.setAvailability(updatedUser.getAvailability());
-            if (updatedUser.getInstagramHandle() != null) user.setInstagramHandle(updatedUser.getInstagramHandle());
-            if (updatedUser.getTwitterHandle() != null) user.setTwitterHandle(updatedUser.getTwitterHandle());
-            if (updatedUser.getLinkedinHandle() != null) user.setLinkedinHandle(updatedUser.getLinkedinHandle());
-            
-            // Settings update
-            user.setPublicProfile(updatedUser.isPublicProfile());
-            user.setLiveActivity(updatedUser.isLiveActivity());
-            user.setPreciseLocation(updatedUser.isPreciseLocation());
-            user.setPushInvitations(updatedUser.isPushInvitations());
-            user.setPushMessages(updatedUser.isPushMessages());
-            user.setPushLocation(updatedUser.isPushLocation());
-            user.setSafetyAlerts(updatedUser.isSafetyAlerts());
-            if (updatedUser.getEmailDigest() != null) user.setEmailDigest(updatedUser.getEmailDigest());
+            if (updatedUser.username() != null) {
+                String value = updatedUser.username().trim();
+                if (value.length() > 80 || value.isBlank()) throw new IllegalArgumentException("Invalid username.");
+                user.setUsername(value);
+            }
+            if (updatedUser.bio() != null) {
+                String value = updatedUser.bio().trim();
+                if (value.length() > 255) throw new IllegalArgumentException("Invalid bio.");
+                user.setBio(value);
+            }
+            if (updatedUser.neighborhood() != null) {
+                String value = updatedUser.neighborhood().trim();
+                if (value.length() > 255) throw new IllegalArgumentException("Invalid neighborhood.");
+                user.setNeighborhood(value);
+            }
+            if (updatedUser.sportsInterests() != null) {
+                String value = updatedUser.sportsInterests().trim();
+                if (value.length() > 255) throw new IllegalArgumentException("Invalid sportsInterests.");
+                user.setSportsInterests(value);
+            }
+            if (updatedUser.interests() != null) {
+                String value = updatedUser.interests().trim();
+                if (value.length() > 255) throw new IllegalArgumentException("Invalid interests.");
+                user.setInterests(value);
+            }
+            if (updatedUser.gender() != null) {
+                String value = updatedUser.gender().trim();
+                if (value.length() > 255) throw new IllegalArgumentException("Invalid gender.");
+                user.setGender(value);
+            }
+            if (updatedUser.profilePhotoUrl() != null) {
+                String value = updatedUser.profilePhotoUrl().trim();
+                if (value.length() > 2048) throw new IllegalArgumentException("Invalid profilePhotoUrl.");
+                user.setProfilePhotoUrl(value);
+            }
+            if (updatedUser.lookingFor() != null) {
+                String value = updatedUser.lookingFor().trim();
+                if (value.length() > 255) throw new IllegalArgumentException("Invalid lookingFor.");
+                user.setLookingFor(value);
+            }
+            if (updatedUser.availability() != null) {
+                String value = updatedUser.availability().trim();
+                if (value.length() > 255) throw new IllegalArgumentException("Invalid availability.");
+                user.setAvailability(value);
+            }
+            if (updatedUser.instagramHandle() != null) {
+                String value = updatedUser.instagramHandle().trim();
+                if (value.length() > 255) throw new IllegalArgumentException("Invalid instagramHandle.");
+                user.setInstagramHandle(value);
+            }
+            if (updatedUser.twitterHandle() != null) {
+                String value = updatedUser.twitterHandle().trim();
+                if (value.length() > 255) throw new IllegalArgumentException("Invalid twitterHandle.");
+                user.setTwitterHandle(value);
+            }
+            if (updatedUser.linkedinHandle() != null) {
+                String value = updatedUser.linkedinHandle().trim();
+                if (value.length() > 255) throw new IllegalArgumentException("Invalid linkedinHandle.");
+                user.setLinkedinHandle(value);
+            }
+            if (updatedUser.phoneNumber() != null) {
+                String value = updatedUser.phoneNumber().trim();
+                if (value.length() > 255) throw new IllegalArgumentException("Invalid phoneNumber.");
+                if(!java.util.Objects.equals(user.getPhoneNumber(),value))user.setPhoneVerified(false);
+                user.setPhoneNumber(value);
+            }
+            if (updatedUser.age() != null) {
+                if (updatedUser.age() < 13 || updatedUser.age() > 120) throw new IllegalArgumentException("Age must be between 13 and 120.");
+                user.setAge(updatedUser.age());
+            }
+            if (updatedUser.publicProfile() != null) user.setPublicProfile(updatedUser.publicProfile());
+            if (updatedUser.liveActivity() != null) user.setLiveActivity(updatedUser.liveActivity());
+            if (updatedUser.preciseLocation() != null) user.setPreciseLocation(updatedUser.preciseLocation());
+            if (updatedUser.pushInvitations() != null) user.setPushInvitations(updatedUser.pushInvitations());
+            if (updatedUser.pushMessages() != null) user.setPushMessages(updatedUser.pushMessages());
+            if (updatedUser.pushLocation() != null) user.setPushLocation(updatedUser.pushLocation());
+            if (updatedUser.safetyAlerts() != null) user.setSafetyAlerts(updatedUser.safetyAlerts());
+            if (updatedUser.emailDigest() != null) {
+                if (!List.of("daily", "weekly", "never").contains(updatedUser.emailDigest())) throw new IllegalArgumentException("Invalid email digest preference.");
+                user.setEmailDigest(updatedUser.emailDigest());
+            }
             userRepository.save(user);
+            user.getBadges().size();
             return ResponseEntity.ok(user);
         }
 
@@ -102,62 +163,36 @@ public class UserController {
 
     @PostMapping("/verify-identity")
     public ResponseEntity<?> verifyIdentity(Principal principal) {
-        if (principal == null) return ResponseEntity.status(401).body("Unauthorized");
-        
-        Optional<User> userOpt = userRepository.findByFirebaseUid(principal.getName());
-        if (userOpt.isPresent()) {
-            User user = userOpt.get();
-            // In a real app, this would call Onfido or Stripe Identity.
-            // For now, we mock the verification success.
-            user.setVerified(true);
-            user.setTrustScore(user.getTrustScore() + 20); // Award trust score for verification
-            userRepository.save(user);
-            return ResponseEntity.ok(Map.of("message", "Identity verified successfully", "isVerified", true));
-        }
-        return ResponseEntity.notFound().build();
+        access.actor(principal);
+        return ResponseEntity.status(503).body(Map.of("message","Document verification is not available. Your account has not been marked verified."));
     }
-
     @PostMapping("/verify-phone")
-    public ResponseEntity<?> verifyPhone(@RequestBody Map<String, String> payload, Principal principal) {
-        if (principal == null) return ResponseEntity.status(401).body("Unauthorized");
-        
-        String phone = payload.get("phoneNumber");
-        if (phone == null || phone.isEmpty()) return ResponseEntity.badRequest().body("Phone number required");
-
-        Optional<User> userOpt = userRepository.findByFirebaseUid(principal.getName());
-        if (userOpt.isPresent()) {
-            User user = userOpt.get();
-            // In a real app, this would call Twilio or Firebase Phone Auth.
-            user.setPhoneNumber(phone);
-            user.setPhoneVerified(true);
-            user.setTrustScore(user.getTrustScore() + 10);
-            userRepository.save(user);
-            return ResponseEntity.ok(Map.of("message", "Phone verified successfully", "isPhoneVerified", true));
-        }
-        return ResponseEntity.notFound().build();
+    public ResponseEntity<?> verifyPhone(org.springframework.security.core.Authentication authentication) {
+        User user=access.actor(authentication);
+        if(!(authentication.getDetails() instanceof com.google.firebase.auth.FirebaseToken token)
+            || !(token.getClaims().get("phone_number") instanceof String phone))
+            return ResponseEntity.status(403).body(Map.of("message","Link and verify your phone number through Firebase first."));
+        user.setPhoneNumber(phone);user.setPhoneVerified(true);userRepository.save(user);
+        return ResponseEntity.ok(Map.of("verified",true));
     }
 
     @GetMapping
     public ResponseEntity<?> getAllUsers(Principal principal) {
         if (principal == null) return ResponseEntity.status(401).body("Unauthorized");
         
+        User actor = access.actor(principal);
         List<User> users = userRepository.findAll();
         // Return stripped down user objects
         List<Map<String, Object>> response = users.stream()
-            .filter(u -> !principal.getName().equals(u.getFirebaseUid()))
-            .map(u -> Map.<String, Object>of(
-                "id", u.getId(),
-                "username", u.getUsername(),
-                "bio", u.getBio() != null ? u.getBio() : "",
-                "sportsInterests", u.getSportsInterests() != null ? u.getSportsInterests() : "",
-                "interests", u.getInterests() != null ? u.getInterests() : "",
-                "neighborhood", u.getNeighborhood() != null ? u.getNeighborhood() : "",
-                "profilePhotoUrl", u.getProfilePhotoUrl() != null ? u.getProfilePhotoUrl() : ""
-            )).collect(Collectors.toList());
+            .filter(u -> !u.isBanned() && !principal.getName().equals(u.getFirebaseUid()) && !access.blocked(actor.getId(),u.getId()))
+            .limit(100)
+            .map(com.localite.backend.dto.ProfileView::publicProfile)
+            .collect(Collectors.toList());
             
         return ResponseEntity.ok(response);
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @PostMapping("/{id}/connect")
     public ResponseEntity<?> sendConnectionRequest(@PathVariable Long id, Principal principal) {
         if (principal == null) return ResponseEntity.status(401).body("Unauthorized");
@@ -167,7 +202,8 @@ public class UserController {
         
         if (requesterOpt.isPresent() && receiverOpt.isPresent()) {
             User requester = requesterOpt.get();
-            User receiver = receiverOpt.get();
+            User receiver = access.recipient(id,principal);
+            access.actor(principal);
             
             if (requester.getId().equals(receiver.getId())) {
                 return ResponseEntity.badRequest().body("Cannot connect with yourself");
@@ -184,12 +220,20 @@ public class UserController {
             connectionRepository.save(connection);
             
             // Create notification for receiver
-            Notification notif = new Notification(receiver, requester.getUsername() + " sent you a connection request.", "CONNECTION");
-            notificationRepository.save(notif);
+            notifications.create(receiver, requester.getUsername()+" sent you a connection request.","CONNECTION","MessagesInbox",null);
             
             return ResponseEntity.ok("Connection request sent");
         }
         return ResponseEntity.notFound().build();
+    }
+
+    @GetMapping("/connections")
+    public List<Map<String,Object>> getConnections(Principal principal){
+        User actor=access.actor(principal);
+        java.util.Set<User> peers=new java.util.LinkedHashSet<>();
+        connectionRepository.findByRequesterIdAndStatus(actor.getId(),ConnectionStatus.ACCEPTED).forEach(c->peers.add(c.getReceiver()));
+        connectionRepository.findByReceiverIdAndStatus(actor.getId(),ConnectionStatus.ACCEPTED).forEach(c->peers.add(c.getRequester()));
+        return peers.stream().filter(u->!u.isBanned()&&!access.blocked(actor.getId(),u.getId())).limit(100).map(com.localite.backend.dto.ProfileView::publicProfile).toList();
     }
 
     @GetMapping("/connections/pending")
@@ -210,6 +254,7 @@ public class UserController {
         return ResponseEntity.notFound().build();
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @PutMapping("/connections/{connectionId}/accept")
     public ResponseEntity<?> acceptConnection(@PathVariable Long connectionId, Principal principal) {
         if (principal == null) return ResponseEntity.status(401).body("Unauthorized");
@@ -224,8 +269,7 @@ public class UserController {
                 connectionRepository.save(connection);
                 
                 // Notify requester
-                Notification notif = new Notification(connection.getRequester(), userOpt.get().getUsername() + " accepted your connection request.", "CONNECTION");
-                notificationRepository.save(notif);
+                notifications.create(connection.getRequester(), userOpt.get().getUsername()+" accepted your connection request.","CONNECTION","MessagesInbox",null);
                 
                 return ResponseEntity.ok("Connection accepted");
             }
@@ -233,6 +277,7 @@ public class UserController {
         return ResponseEntity.badRequest().body("Invalid request");
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @DeleteMapping("/connections/{connectionId}/decline")
     public ResponseEntity<?> declineConnection(@PathVariable Long connectionId, Principal principal) {
         if (principal == null) return ResponseEntity.status(401).body("Unauthorized");
@@ -250,6 +295,7 @@ public class UserController {
         return ResponseEntity.badRequest().body("Invalid request");
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @PostMapping("/{id}/block")
     public ResponseEntity<?> blockUser(@PathVariable Long id, Principal principal) {
         if (principal == null) return ResponseEntity.status(401).body("Unauthorized");
@@ -273,6 +319,7 @@ public class UserController {
         return ResponseEntity.notFound().build();
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @DeleteMapping("/{id}/unblock")
     public ResponseEntity<?> unblockUser(@PathVariable Long id, Principal principal) {
         if (principal == null) return ResponseEntity.status(401).body("Unauthorized");
@@ -306,14 +353,8 @@ public class UserController {
     }
 
     @DeleteMapping("/me")
-    public ResponseEntity<?> deleteMyAccount(Principal principal) {
-        if (principal == null) return ResponseEntity.status(401).body("Unauthorized");
-        
-        Optional<User> userOpt = userRepository.findByFirebaseUid(principal.getName());
-        if (userOpt.isPresent()) {
-            userRepository.delete(userOpt.get());
-            return ResponseEntity.ok(Map.of("message", "Account deleted successfully"));
-        }
-        return ResponseEntity.notFound().build();
+    public ResponseEntity<?> deleteMyAccount(org.springframework.security.core.Authentication authentication) {
+        deletion.request(authentication);
+        return ResponseEntity.accepted().body(Map.of("message","Account access removed. Identity deletion has been queued."));
     }
 }

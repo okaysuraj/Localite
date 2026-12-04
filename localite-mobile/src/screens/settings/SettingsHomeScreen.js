@@ -1,340 +1,91 @@
-import { useContext } from 'react';
-import {
-  StyleSheet,
-  Text,
-  View,
-  SafeAreaView,
-  TouchableOpacity,
-  Image,
-  ScrollView,
-  Platform,
-} from 'react-native';
+import { useEffect } from 'react';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AuthContext } from '../../context/AuthContext';
+import { useAuth } from '../../context/AuthContext';
+import { useAction, useResource } from '../../hooks/useResource';
+import { getCurrentUser } from '../../services/api';
+import { Action, Page, PersonAvatar, ui } from '../../components/ui/Screen';
+import { GroupedList, SettingRow } from '../../components/ui/GroupedList';
+import { Touch } from '../../components/ui/Touch';
+import { colors, typography } from '../../theme';
+
+const sections = [
+  { title: 'Your community', rows: [
+    ['Messages', 'MessagesInbox', 'chatbubble-ellipses-outline'],
+    ['My events', 'MyEvents', 'calendar-outline'],
+    ['Organizer dashboard', 'OrganizerDashboard', 'grid-outline'],
+  ] },
+  { title: 'Activity', rows: [
+    ['Your reviews', 'ReputationReviews', 'star-outline'],
+    ['Sports leaderboard', 'Leaderboard', 'podium-outline'],
+    ['Match history', 'MatchHistory', 'trophy-outline'],
+  ] },
+  { title: 'Preferences & account', rows: [
+    ['Notifications', 'NotificationSettings', 'notifications-outline'],
+    ['Privacy & blocked members', 'PrivacySettings', 'hand-left-outline'],
+    ['Account', 'AccountSettings', 'person-circle-outline'],
+  ] },
+  { title: 'Support & safety', rows: [
+    ['Safety center', 'SafetyCenter', 'shield-checkmark-outline'],
+    ['Verification', 'VerificationCenter', 'checkmark-circle-outline'],
+  ] },
+];
 
 export default function SettingsHomeScreen({ navigation }) {
-  const insets = useSafeAreaInsets();
-  const { user, logout } = useContext(AuthContext);
-
-  const handleLogout = async () => {
-    await logout();
-    navigation.replace('Login');
-  };
-
-  return (
-    <View style={styles.container}>
-      <SafeAreaView style={styles.appBarSafe}>
-        <View style={styles.appBar}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.iconBtn}>
-            <Ionicons name="arrow-back" size={24} color="#000000" />
-          </TouchableOpacity>
-          <Text style={styles.appBarTitle}>Settings</Text>
-          <View style={{ width: 40 }} /> {/* Placeholder for balance */}
-        </View>
-      </SafeAreaView>
-
-      <ScrollView
-        style={styles.content}
-        contentContainerStyle={styles.contentContainer}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Profile Overview Card */}
-        <View style={styles.profileCard}>
-          <View style={styles.tierBadge}>
-            <Text style={styles.tierText}>Local Tastemaker</Text>
-          </View>
-          <View style={styles.avatarContainer}>
-            <Image
-              source={{
-                uri:
-                  user?.profileImageUrl ||
-                  'https://lh3.googleusercontent.com/aida-public/AB6AXuDW1qiDqa912VQ4ahLu3m6E4_qX8AcQSjYpyVOZNhftrwaPiXL3n11Utone_nzzHBn-TLwImCo9qe0Alsu04BLr1PY7M-6Z8lnrhiccG_l04S7ghg2q71pOlsuR5eADbqYNrWiDszNTxssqSceGJgQ-zFxtwZw7QdK6J-z2ZgM9mK0BHRmd6hm126e1z1kXtJ9_o9YjxV5iQ_3iiDC6gywzFaEfKxUnlgMIYTepsSBzwzetH5fb-wfhOw',
-              }}
-              style={styles.avatar}
-            />
-          </View>
-          <Text style={styles.name}>{user?.username || 'Julian Sterling'}</Text>
-          <Text style={styles.email}>{user?.email || 'julian.sterling@localite.com'}</Text>
-
-          <View style={styles.statsRow}>
-            <View style={styles.statItem}>
-              <Text style={styles.statLabel}>Member Since</Text>
-              <Text style={styles.statValue}>Oct 2021</Text>
-            </View>
-            <View style={styles.divider} />
-            <View style={styles.statItem}>
-              <Text style={styles.statLabel}>Reputation</Text>
-              <Text style={styles.statValue}>98/100</Text>
-            </View>
-          </View>
-
-          <TouchableOpacity style={styles.editProfileBtn} onPress={() => navigation.navigate('EditProfile')}>
-            <Text style={styles.editProfileText}>EDIT PROFILE</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Settings Menu Items */}
-        <View style={styles.menuSection}>
-          <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('AccountSettings')}>
-            <View style={styles.menuIconContainer}>
-              <MaterialIcons name="person-outline" size={24} color="#000000" />
-            </View>
-            <View style={styles.menuTextContainer}>
-              <Text style={styles.menuTitle}>Account</Text>
-              <Text style={styles.menuSubtitle}>Membership & billing</Text>
-            </View>
-            <MaterialIcons name="chevron-right" size={24} color="#75777e" />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.menuItem}
-            onPress={() => navigation.navigate('NotificationSettings')}
-          >
-            <View style={styles.menuIconContainer}>
-              <MaterialIcons name="notifications-active" size={24} color="#000000" />
-            </View>
-            <View style={styles.menuTextContainer}>
-              <Text style={styles.menuTitle}>Notifications</Text>
-              <Text style={styles.menuSubtitle}>Push & email alerts</Text>
-            </View>
-            <MaterialIcons name="chevron-right" size={24} color="#75777e" />
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('PrivacySettings')}>
-            <View style={styles.menuIconContainer}>
-              <MaterialIcons name="visibility-off" size={24} color="#000000" />
-            </View>
-            <View style={styles.menuTextContainer}>
-              <Text style={styles.menuTitle}>Privacy</Text>
-              <Text style={styles.menuSubtitle}>Visibility & trusted circles</Text>
-            </View>
-            <MaterialIcons name="chevron-right" size={24} color="#75777e" />
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.menuItem}>
-            <View style={styles.menuIconContainer}>
-              <MaterialIcons name="security" size={24} color="#000000" />
-            </View>
-            <View style={styles.menuTextContainer}>
-              <Text style={styles.menuTitle}>Security</Text>
-              <Text style={styles.menuSubtitle}>Password & 2FA</Text>
-            </View>
-            <MaterialIcons name="chevron-right" size={24} color="#75777e" />
-          </TouchableOpacity>
-        </View>
-
-        <TouchableOpacity style={styles.supportBtn}>
-          <Text style={styles.supportBtnText}>CONNECT WITH CONCIERGE</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
-          <Text style={styles.logoutBtnText}>LOG OUT</Text>
-        </TouchableOpacity>
-      </ScrollView>
+  const { user, logout, cacheProfile } = useAuth();
+  const profile = useResource(getCurrentUser, [user?.id]);
+  const action = useAction();
+  useEffect(() => {
+    if (profile.data && profile.data.firebaseUid === user?.uid) void cacheProfile(profile.data).catch(() => {});
+  }, [profile.data, user?.uid, cacheProfile]);
+  const current = profile.data || user;
+  const badges = Array.isArray(current?.badges) ? current.badges.filter(badge => typeof badge === 'string') : [];
+  const signOut = () => Alert.alert('Sign out?', 'You can sign in again at any time.', [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Sign out', style: 'destructive', onPress: () => action.run(logout) },
+  ]);
+  return <Page title="Your profile" subtitle="A little about you. Everything in one place." refresh={profile.reload} loading={profile.loading}>
+    {profile.error ? <Text accessibilityRole="alert" style={[ui.error, { marginBottom: 16 }]}>{profile.error} Your saved profile is shown below.</Text> : null}
+    <View style={styles.identity}>
+      <Touch onPress={() => navigation.navigate('EditProfile')} accessibilityLabel="Edit your profile photo" style={styles.avatar}>
+        <PersonAvatar user={current} size={88} />
+        <View style={styles.editBadge}><Ionicons accessible={false} name="camera" size={15} color="#fff" /></View>
+      </Touch>
+      <Text accessibilityRole="header" style={styles.name}>{typeof current?.username === 'string' ? current.username : 'Your profile'}</Text>
+      <Text selectable style={[ui.muted, { textAlign: 'center' }]}>{typeof current?.email === 'string' ? current.email : ''}</Text>
+      <Action secondary title="Edit profile" icon="create-outline" onPress={() => navigation.navigate('EditProfile')} style={{ paddingHorizontal: 24 }} />
     </View>
-  );
+    <View style={styles.stats}>
+      {[
+        ['Hosted', current?.eventsHosted], ['Attended', current?.eventsAttended], ['XP', current?.xp],
+      ].map(([label, value], index) => <View key={label} style={[styles.stat, index > 0 && styles.statDivider]}>
+        <Text style={styles.statValue}>{Number.isFinite(Number(value)) ? Number(value) : 0}</Text>
+        <Text style={ui.caption}>{label}</Text>
+      </View>)}
+    </View>
+    {badges.length > 0 ? <View style={styles.badges}>{badges.map(badge => <View key={badge} style={styles.badge}>
+      <Ionicons accessible={false} name="ribbon-outline" color={colors.accent} size={15} /><Text style={ui.link}>{badge}</Text>
+    </View>)}</View> : null}
+    {sections.map((section, index) => <GroupedList key={section.title} title={section.title}>
+      {section.rows.map(([title, screen, icon], rowIndex) => <SettingRow key={screen} title={title} icon={icon}
+        color={index === 2 ? colors.blue : colors.accent} tint={index === 2 ? colors.blueSubtle : colors.accentSubtle}
+        last={rowIndex === section.rows.length - 1} onPress={() => navigation.navigate(screen)} />)}
+    </GroupedList>)}
+    {current?.admin === true ? <GroupedList><SettingRow title="Admin dashboard" icon="key-outline" last onPress={() => navigation.navigate('AdminDashboard')} /></GroupedList> : null}
+    <Action secondary danger title="Sign out" icon="log-out-outline" busy={action.busy} onPress={signOut} />
+    <Text style={styles.footer}>Localite · A little closer to your community.</Text>
+  </Page>;
 }
-
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fbf9f8',
-  },
-  appBarSafe: {
-    backgroundColor: '#fbf9f8',
-    borderBottomWidth: 1,
-    borderBottomColor: '#eae8e7',
-  },
-  appBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  iconBtn: {
-    padding: 8,
-    marginLeft: -8,
-  },
-  appBarTitle: {
-    fontFamily: 'PlayfairDisplay_700Bold',
-    fontSize: 20,
-    color: '#000000',
-  },
-  content: {
-    flex: 1,
-  },
-  contentContainer: {
-    padding: 16,
-    paddingBottom: 40,
-  },
-  profileCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
-    padding: 24,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#e4e2e2',
-    marginBottom: 24,
-    position: 'relative',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#0a192f',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.05,
-        shadowRadius: 12,
-      },
-      android: {
-        elevation: 2,
-      },
-    }),
-  },
-  tierBadge: {
-    position: 'absolute',
-    top: 16,
-    right: 16,
-    backgroundColor: '#fed488',
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  tierText: {
-    fontFamily: 'PlusJakartaSans_700Bold',
-    fontSize: 10,
-    color: '#785a1a',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  avatarContainer: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    borderWidth: 4,
-    borderColor: '#eae8e7',
-    overflow: 'hidden',
-    marginBottom: 16,
-    marginTop: 16,
-  },
-  avatar: {
-    width: '100%',
-    height: '100%',
-  },
-  name: {
-    fontFamily: 'PlayfairDisplay_600SemiBold',
-    fontSize: 24,
-    color: '#000000',
-    marginBottom: 4,
-  },
-  email: {
-    fontFamily: 'PlusJakartaSans_400Regular',
-    fontSize: 14,
-    color: '#44474d',
-    marginBottom: 20,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  statItem: {
-    alignItems: 'center',
-    paddingHorizontal: 16,
-  },
-  statLabel: {
-    fontFamily: 'PlusJakartaSans_700Bold',
-    fontSize: 10,
-    color: '#75777e',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-    marginBottom: 4,
-  },
-  statValue: {
-    fontFamily: 'PlusJakartaSans_700Bold',
-    fontSize: 14,
-    color: '#000000',
-  },
-  divider: {
-    width: 1,
-    height: 24,
-    backgroundColor: '#c5c6cd',
-  },
-  editProfileBtn: {
-    backgroundColor: '#000000',
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 8,
-    width: '100%',
-    alignItems: 'center',
-  },
-  editProfileText: {
-    fontFamily: 'PlusJakartaSans_700Bold',
-    fontSize: 12,
-    color: '#ffffff',
-    letterSpacing: 1,
-  },
-  menuSection: {
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#e4e2e2',
-    overflow: 'hidden',
-    marginBottom: 24,
-  },
-  menuItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f5f3f3',
-  },
-  menuIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
-    backgroundColor: '#f5f3f3',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 16,
-  },
-  menuTextContainer: {
-    flex: 1,
-  },
-  menuTitle: {
-    fontFamily: 'PlayfairDisplay_600SemiBold',
-    fontSize: 18,
-    color: '#000000',
-    marginBottom: 2,
-  },
-  menuSubtitle: {
-    fontFamily: 'PlusJakartaSans_400Regular',
-    fontSize: 14,
-    color: '#44474d',
-  },
-  supportBtn: {
-    borderWidth: 1,
-    borderColor: '#775a19',
-    backgroundColor: 'transparent',
-    paddingVertical: 16,
-    borderRadius: 8,
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  supportBtnText: {
-    fontFamily: 'PlusJakartaSans_700Bold',
-    fontSize: 12,
-    color: '#775a19',
-    letterSpacing: 1,
-  },
-  logoutBtn: {
-    paddingVertical: 16,
-    alignItems: 'center',
-  },
-  logoutBtnText: {
-    fontFamily: 'PlusJakartaSans_700Bold',
-    fontSize: 12,
-    color: '#ba1a1a',
-    letterSpacing: 1,
-  },
+  identity: { alignItems: 'center', gap: 10, paddingTop: 4, paddingBottom: 20 },
+  avatar: { marginBottom: 5 },
+  editBadge: { position: 'absolute', bottom: 0, right: -2, width: 30, height: 30, backgroundColor: colors.accent, borderRadius: 15, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: colors.bg },
+  name: { fontFamily: typography.fontFamily, fontSize: 25, lineHeight: 31, fontWeight: '700', letterSpacing: -0.6, color: colors.fg, textAlign: 'center' },
+  stats: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 22, paddingVertical: 20, marginBottom: 30 },
+  stat: { flex: 1, alignItems: 'center', gap: 5 },
+  statDivider: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.border },
+  statValue: { fontSize: 25, fontWeight: '600', color: colors.fg, letterSpacing: -0.6, fontVariant: ['tabular-nums'] },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 24 },
+  badge: { flexDirection: 'row', gap: 6, alignItems: 'center', backgroundColor: colors.accentSubtle, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14 },
+  footer: { fontSize: 12, color: colors.fgMuted, textAlign: 'center', marginTop: 22, lineHeight: 19 },
 });

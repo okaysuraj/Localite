@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   TouchableOpacity,
   ScrollView,
   Animated,
@@ -235,7 +235,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     backgroundColor: 'rgba(251, 249, 248, 0.9)',
     zIndex: 10,
-    paddingTop: Platform.OS === 'android' ? 40 : 12,
+    paddingTop: 12,
   },
   headerLeft: {
     flexDirection: 'row',

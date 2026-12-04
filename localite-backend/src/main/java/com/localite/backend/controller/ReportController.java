@@ -1,64 +1,32 @@
 package com.localite.backend.controller;
-
-import com.localite.backend.model.Report;
-import com.localite.backend.model.User;
-import com.localite.backend.repository.ReportRepository;
-import com.localite.backend.repository.UserRepository;
-import org.springframework.http.ResponseEntity;
+import com.localite.backend.model.*;
+import com.localite.backend.repository.*;
+import com.localite.backend.service.AccessService;
+import java.security.Principal;
+import java.util.*;
 import org.springframework.web.bind.annotation.*;
 
-import java.security.Principal;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-
 @RestController
-@RequestMapping("/api/reports")
-@CrossOrigin(origins = "*")
+@RequestMapping("/api")
 public class ReportController {
-
-    private final ReportRepository reportRepository;
-    private final UserRepository userRepository;
-
-    public ReportController(ReportRepository reportRepository, UserRepository userRepository) {
-        this.reportRepository = reportRepository;
-        this.userRepository = userRepository;
+    private final ReportRepository reports;private final UserRepository users;private final EventRepository events;private final AccessService access;
+    public ReportController(ReportRepository reports,UserRepository users,EventRepository events,AccessService access){
+        this.reports=reports;this.users=users;this.events=events;this.access=access;
     }
-
-    @PostMapping
-    public ResponseEntity<?> submitReport(@RequestBody Map<String, Object> payload, Principal principal) {
-        if (principal == null) return ResponseEntity.status(401).body("Unauthorized");
-        
-        Optional<User> reporterOpt = userRepository.findByFirebaseUid(principal.getName());
-        if (reporterOpt.isEmpty()) return ResponseEntity.notFound().build();
-        User reporter = reporterOpt.get();
-
-        String targetType = (String) payload.get("targetType");
-        Object targetIdObj = payload.get("targetId");
-        Long targetId = null;
-        if (targetIdObj instanceof Number) {
-            targetId = ((Number) targetIdObj).longValue();
-        } else if (targetIdObj instanceof String) {
-            targetId = Long.parseLong((String) targetIdObj);
-        }
-
-        String reason = (String) payload.get("reason");
-        String details = (String) payload.get("details");
-
-        Report report = new Report(reporter, targetType, targetId, reason, details);
-        reportRepository.save(report);
-
-        return ResponseEntity.ok(Map.of("message", "Report submitted successfully"));
+    public record ReportInput(String targetType,Long targetId,String reason,String details){}
+    @PostMapping({"/reports","/safety/report"})
+    public Map<String,Object> submit(@RequestBody ReportInput input,Principal principal){
+        User actor=access.actor(principal);
+        if(input.targetId()==null || input.reason()==null || input.reason().isBlank() || input.reason().length()>120
+            || input.details()!=null && input.details().length()>255)throw new IllegalArgumentException("Choose a reason and provide details up to 255 characters.");
+        if("USER".equals(input.targetType())) {
+            if(!users.existsById(input.targetId()) || actor.getId().equals(input.targetId()))throw new IllegalArgumentException("Invalid reported member.");
+        } else if("EVENT".equals(input.targetType())) {
+            if(!events.existsById(input.targetId()))throw new IllegalArgumentException("Event not found.");
+        } else throw new IllegalArgumentException("Invalid report type.");
+        Report report=reports.save(new Report(actor,input.targetType(),input.targetId(),input.reason(),input.details()));
+        return Map.of("id",report.getId(),"message","Report saved for review.");
     }
-
-    @GetMapping
-    public ResponseEntity<?> getReportsForUser(Principal principal) {
-        if (principal == null) return ResponseEntity.status(401).body("Unauthorized");
-        
-        Optional<User> reporterOpt = userRepository.findByFirebaseUid(principal.getName());
-        if (reporterOpt.isEmpty()) return ResponseEntity.notFound().build();
-
-        List<Report> reports = reportRepository.findByReporterId(reporterOpt.get().getId());
-        return ResponseEntity.ok(reports);
-    }
+    @GetMapping("/reports")
+    public List<Report> history(Principal principal){return reports.findByReporterId(access.actor(principal).getId()).stream().limit(100).toList();}
 }

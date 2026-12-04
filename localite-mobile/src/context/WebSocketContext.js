@@ -1,40 +1,42 @@
-import { createContext, useContext, useEffect, useState } from 'react';
-import { Platform } from 'react-native';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Client } from '@stomp/stompjs';
+import { Platform } from 'react-native';
 import SockJS from 'sockjs-client';
+import 'fast-text-encoding';
+import { auth } from '../firebase';
 import { WS_URL } from '../config';
+import { useAuth } from './AuthContext';
 
 const WebSocketContext = createContext(null);
 export const useWebSocket = () => useContext(WebSocketContext);
-
-// Keep one connection per app and expose its live status to chat screens.
 export function WebSocketProvider({ children }) {
-  const [isConnected, setIsConnected] = useState(false);
-  const [stompClient] = useState(
-    () =>
-      new Client({
-        webSocketFactory: () =>
-          Platform.OS === 'web' ? new SockJS(WS_URL) : new WebSocket(WS_URL.replace(/^http/, 'ws')),
-        reconnectDelay: 10000,
-        heartbeatIncoming: 4000,
-        heartbeatOutgoing: 4000,
-        forceBinaryWSFrames: true,
-        appendMissingNULLonIncoming: true,
-        onConnect: () => setIsConnected(true),
-        onDisconnect: () => setIsConnected(false),
-        onWebSocketClose: () => setIsConnected(false),
-        onStompError: () => setIsConnected(false),
-      })
-  );
-
+  const { user } = useAuth();
+  const [stompClient, setStompClient] = useState(null);
+  const [isConnected, setConnected] = useState(false);
+  const [error, setError] = useState('');
+  const generation = useRef(0);
   useEffect(() => {
-    stompClient.activate();
-    return () => {
-      void stompClient.deactivate();
-    };
-  }, [stompClient]);
-
-  return (
-    <WebSocketContext.Provider value={{ stompClient, isConnected }}>{children}</WebSocketContext.Provider>
-  );
+    const session = ++generation.current;
+    setConnected(false); setError('');
+    if (!user?.id || !auth.currentUser?.emailVerified) { setStompClient(null); return; }
+    let refreshTimer;
+    const client = new Client({
+      webSocketFactory: () => Platform.OS === 'web' ? new SockJS(WS_URL) : new WebSocket(WS_URL.replace(/^http/, 'ws')),
+      reconnectDelay: 5000, heartbeatIncoming: 10000, heartbeatOutgoing: 10000,
+      forceBinaryWSFrames: true, appendMissingNULLonIncoming: true,
+      beforeConnect: async () => {
+        if (session !== generation.current || auth.currentUser?.uid !== user.uid) throw new Error('Session changed.');
+        client.connectHeaders = { Authorization: `Bearer ${await auth.currentUser.getIdToken()}` };
+      },
+      onConnect: () => { if (session === generation.current) {
+        setConnected(true); setError(''); clearTimeout(refreshTimer);
+        refreshTimer = setTimeout(() => { void client.deactivate().then(() => { if (session === generation.current) client.activate(); }); }, 50 * 60 * 1000);
+      } },
+      onWebSocketClose: () => { if (session === generation.current) setConnected(false); },
+      onStompError: () => { if (session === generation.current) { setConnected(false); setError('Live updates are reconnecting.'); } },
+    });
+    setStompClient(client); client.activate();
+    return () => { clearTimeout(refreshTimer); generation.current++; setConnected(false); void client.deactivate(); };
+  }, [user?.id, user?.uid]);
+  return <WebSocketContext.Provider value={{ stompClient, isConnected, error }}>{children}</WebSocketContext.Provider>;
 }

@@ -19,14 +19,16 @@ public class FollowController {
 
     private final FollowRepository followRepository;
     private final UserRepository userRepository;
+    private final com.localite.backend.service.AccessService access;
 
-    public FollowController(FollowRepository followRepository, UserRepository userRepository) {
+    public FollowController(FollowRepository followRepository, UserRepository userRepository, com.localite.backend.service.AccessService access) {
         this.followRepository = followRepository;
-        this.userRepository = userRepository;
+        this.userRepository = userRepository;this.access=access;
     }
 
     @PostMapping("/{userId}/follow")
     public ResponseEntity<?> followUser(@PathVariable Long userId, Principal principal) {
+        access.recipient(userId,principal);
         if (principal == null) return ResponseEntity.status(401).body("Unauthorized");
 
         Optional<User> followerOpt = userRepository.findByFirebaseUid(principal.getName());
@@ -69,19 +71,19 @@ public class FollowController {
     }
 
     @GetMapping("/{userId}/followers")
-    public ResponseEntity<List<User>> getFollowers(@PathVariable Long userId) {
+    public ResponseEntity<?> getFollowers(@PathVariable Long userId, Principal principal) {
         List<User> followers = followRepository.findByFollowingId(userId).stream()
                 .map(Follow::getFollower)
                 .collect(Collectors.toList());
-        return ResponseEntity.ok(followers);
+        return ResponseEntity.ok(followers.stream().filter(u -> !u.isBanned() && !access.blocked(access.actor(principal).getId(),u.getId())).limit(100).map(com.localite.backend.dto.ProfileView::publicProfile).toList());
     }
 
     @GetMapping("/{userId}/following")
-    public ResponseEntity<List<User>> getFollowing(@PathVariable Long userId) {
+    public ResponseEntity<?> getFollowing(@PathVariable Long userId, Principal principal) {
         List<User> following = followRepository.findByFollowerId(userId).stream()
                 .map(Follow::getFollowing)
                 .collect(Collectors.toList());
-        return ResponseEntity.ok(following);
+        return ResponseEntity.ok(following.stream().filter(u -> !u.isBanned() && !access.blocked(access.actor(principal).getId(),u.getId())).limit(100).map(com.localite.backend.dto.ProfileView::publicProfile).toList());
     }
 
     @GetMapping("/{userId}/is-following")

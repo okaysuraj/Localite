@@ -1,111 +1,64 @@
 package com.localite.backend.controller;
-
-import com.localite.backend.model.DirectMessage;
-import com.localite.backend.model.User;
+import com.localite.backend.model.*;
 import com.localite.backend.repository.DirectMessageRepository;
-import com.localite.backend.repository.UserRepository;
-import org.springframework.http.ResponseEntity;
-import org.springframework.messaging.handler.annotation.DestinationVariable;
-import org.springframework.messaging.handler.annotation.MessageMapping;
-import org.springframework.messaging.handler.annotation.Payload;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
-import org.springframework.web.bind.annotation.*;
-
+import com.localite.backend.service.*;
 import java.security.Principal;
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
+import org.springframework.messaging.handler.annotation.*;
+import com.localite.backend.service.RealtimeEmitter;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/messages/direct")
-@CrossOrigin(origins = "*")
 public class DirectMessageController {
-
-    private final DirectMessageRepository directMessageRepository;
-    private final UserRepository userRepository;
-    private final SimpMessagingTemplate messagingTemplate;
-
-    public DirectMessageController(DirectMessageRepository directMessageRepository, UserRepository userRepository, SimpMessagingTemplate messagingTemplate) {
-        this.directMessageRepository = directMessageRepository;
-        this.userRepository = userRepository;
-        this.messagingTemplate = messagingTemplate;
+    private final DirectMessageRepository messages;
+    private final AccessService access;
+    private final RealtimeEmitter live;
+    private final NotificationService notifications;
+    private final AttachmentService attachments;
+    public DirectMessageController(DirectMessageRepository messages,AccessService access,RealtimeEmitter live,NotificationService notifications,AttachmentService attachments) {
+        this.messages=messages;this.access=access;this.live=live;this.notifications=notifications;this.attachments=attachments;
     }
-
     @GetMapping("/conversations")
-    public ResponseEntity<?> getConversations(Principal principal) {
-        if (principal == null) return ResponseEntity.status(401).body("Unauthorized");
-        
-        Optional<User> currentUserOpt = userRepository.findByFirebaseUid(principal.getName());
-        if (currentUserOpt.isEmpty()) return ResponseEntity.status(401).body("User not found");
-        
-        Long currentUserId = currentUserOpt.get().getId();
-        List<DirectMessage> allMessages = directMessageRepository.findBySenderIdOrReceiverIdOrderBySentAtDesc(currentUserId, currentUserId);
-        
-        // Group by the 'other' user ID and keep only the latest message
-        java.util.Map<Long, DirectMessage> latestMessages = new java.util.HashMap<>();
-        for (DirectMessage msg : allMessages) {
-            Long otherUserId = msg.getSender().getId().equals(currentUserId) ? msg.getReceiver().getId() : msg.getSender().getId();
-            if (!latestMessages.containsKey(otherUserId)) {
-                latestMessages.put(otherUserId, msg);
-            }
+    public List<DirectMessage> conversations(Principal principal) {
+        User user=access.actor(principal); Map<Long,DirectMessage> latest=new LinkedHashMap<>();
+        for(DirectMessage message:messages.findBySenderIdOrReceiverIdOrderBySentAtDesc(user.getId(),user.getId())) {
+            Long other=message.getSender().getId().equals(user.getId())?message.getReceiver().getId():message.getSender().getId();
+            if(!access.blocked(user.getId(),other)) latest.putIfAbsent(other,message);
+            if(latest.size()>=100) break;
         }
-        
-        // Return sorted list
-        List<DirectMessage> conversations = new java.util.ArrayList<>(latestMessages.values());
-        conversations.sort((m1, m2) -> m2.getSentAt().compareTo(m1.getSentAt()));
-        
-        return ResponseEntity.ok(conversations);
+        return List.copyOf(latest.values());
     }
-
     @GetMapping("/{otherUserId}")
-    public ResponseEntity<?> getConversation(@PathVariable Long otherUserId, Principal principal) {
-        if (principal == null) return ResponseEntity.status(401).body("Unauthorized");
-        
-        Optional<User> currentUserOpt = userRepository.findByFirebaseUid(principal.getName());
-        if (currentUserOpt.isEmpty()) return ResponseEntity.status(401).body("User not found");
-
-        List<DirectMessage> messages = directMessageRepository.findConversation(currentUserOpt.get().getId(), otherUserId);
-        return ResponseEntity.ok(messages);
+    public List<DirectMessage> history(@PathVariable Long otherUserId,@RequestParam(required=false) Long before,Principal principal) {
+        User user=access.actor(principal);access.recipient(otherUserId,principal);
+        List<DirectMessage> page=messages.findPage(user.getId(),otherUserId,before,org.springframework.data.domain.PageRequest.of(0,50));
+        return page.stream().sorted(Comparator.comparing(DirectMessage::getId)).toList();
     }
-
+    public record MessageInput(String content,String messageType,String metadata) {}
     @PostMapping("/{otherUserId}")
-    public ResponseEntity<?> sendMessage(@PathVariable Long otherUserId, @RequestBody DirectMessage messagePayload, Principal principal) {
-        if (principal == null) return ResponseEntity.status(401).body("Unauthorized");
-        
-        Optional<User> senderOpt = userRepository.findByFirebaseUid(principal.getName());
-        Optional<User> receiverOpt = userRepository.findById(otherUserId);
-        
-        if (senderOpt.isPresent() && receiverOpt.isPresent()) {
-            DirectMessage dm = new DirectMessage(senderOpt.get(), receiverOpt.get(), messagePayload.getContent());
-            if (messagePayload.getMessageType() != null) dm.setMessageType(messagePayload.getMessageType());
-            if (messagePayload.getMetadata() != null) dm.setMetadata(messagePayload.getMetadata());
-            directMessageRepository.save(dm);
-            
-            // Broadcast to both users
-            messagingTemplate.convertAndSend("/topic/user/" + otherUserId + "/messages", dm);
-            messagingTemplate.convertAndSend("/topic/user/" + senderOpt.get().getId() + "/messages", dm);
-            
-            return ResponseEntity.ok(dm);
-        }
-        
-        return ResponseEntity.badRequest().body("Sender or Receiver not found");
+    @Transactional
+    public DirectMessage send(@PathVariable Long otherUserId,@RequestBody MessageInput input,Principal principal) {
+        User sender=access.actor(principal);User receiver=access.recipient(otherUserId,principal);
+        if(sender.getId().equals(receiver.getId())) throw new IllegalArgumentException("Choose another member.");
+        String type=input.messageType()==null?"TEXT":input.messageType();
+        if(!List.of("TEXT","IMAGE","VOICE","LOCATION").contains(type)) throw new IllegalArgumentException("Unsupported message type.");
+        if(input.content()==null || input.content().isBlank() || input.content().length()>4000)
+            throw new IllegalArgumentException("Messages must contain 1?4000 characters.");
+        if(!"TEXT".equals(type) && (input.metadata()==null || input.metadata().length()>2048))
+            throw new IllegalArgumentException("This attachment is invalid.");
+        attachments.validate(type,input.metadata(),sender.getId(),receiver.getId(),null);
+        DirectMessage message=new DirectMessage(sender,receiver,input.content().trim());
+        message.setMessageType(type);message.setMetadata(input.metadata());messages.save(message);
+        live.convertAndSendToUser(receiver.getFirebaseUid(),"/queue/messages",message);
+        live.convertAndSendToUser(sender.getFirebaseUid(),"/queue/messages",message);
+        notifications.create(receiver,"You have a new message.","LOCATION".equals(type)?"LOCATION":"CHAT","DirectMessage",sender.getId());
+        return message;
     }
-
-    // WebSocket Endpoint for Direct Messages
     @MessageMapping("/user/{otherUserId}/sendMessage")
-    public void handleWebSocketDirectMessage(@DestinationVariable Long otherUserId, @Payload DirectMessage messagePayload, Principal principal) {
-        if (principal == null) return;
-        
-        Optional<User> senderOpt = userRepository.findByFirebaseUid(principal.getName());
-        Optional<User> receiverOpt = userRepository.findById(otherUserId);
-        
-        if (senderOpt.isPresent() && receiverOpt.isPresent()) {
-            DirectMessage dm = new DirectMessage(senderOpt.get(), receiverOpt.get(), messagePayload.getContent());
-            if (messagePayload.getMessageType() != null) dm.setMessageType(messagePayload.getMessageType());
-            if (messagePayload.getMetadata() != null) dm.setMetadata(messagePayload.getMetadata());
-            directMessageRepository.save(dm);
-            
-            messagingTemplate.convertAndSend("/topic/user/" + otherUserId + "/messages", dm);
-            messagingTemplate.convertAndSend("/topic/user/" + senderOpt.get().getId() + "/messages", dm);
-        }
+    @Transactional
+    public void sendLive(@DestinationVariable Long otherUserId,@Payload MessageInput input,Principal principal) {
+        send(otherUserId,input,principal);
     }
 }

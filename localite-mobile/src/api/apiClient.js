@@ -2,32 +2,23 @@ import axios from 'axios';
 import { auth } from '../firebase';
 import { API_URL } from '../config';
 
-const apiClient = axios.create({
-  baseURL: API_URL,
-  headers: {
-    'Content-Type': 'application/json',
-  },
-});
-
-// Ask Firebase for the current token so requests also work after a token refresh.
+const apiClient = axios.create({ baseURL: API_URL, timeout: 20000 });
 apiClient.interceptors.request.use(async (config) => {
   if (auth.currentUser && !config.headers.Authorization) {
-    const token = await auth.currentUser.getIdToken();
-    config.headers.Authorization = `Bearer ${token}`;
+    config.headers.Authorization = `Bearer ${await auth.currentUser.getIdToken()}`;
   }
   return config;
 });
-
-// Callers can opt into a fallback; other failures keep the server's error message.
 export async function request(url, options = {}) {
-  const { fallback, ...config } = options;
+  const { fallback: ignoredFallback, ...config } = options;
   try {
-    const response = await apiClient.request({ url, ...config });
-    return response.data;
+    return (await apiClient.request({ url, ...config })).data;
   } catch (error) {
-    if (Object.hasOwn(options, 'fallback')) return fallback;
     const detail = error.response?.data;
-    const message = typeof detail === 'string' && detail ? detail : detail?.message || error.message;
-    throw new Error(message, { cause: error });
+    const message = typeof detail === 'string' && detail ? detail : detail?.message || detail?.detail ||
+      (error.code === 'ECONNABORTED' ? 'The server took too long to respond. Try again.' : 'Could not reach Localite. Check your connection.');
+    const failure = new Error(message, { cause: error });
+    failure.status = error.response?.status;
+    throw failure;
   }
 }

@@ -18,9 +18,14 @@ public class Notification {
 
     @ManyToOne
     @JoinColumn(name = "user_id")
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private User user;
 
     private String message;
+    private String route;
+    private Long targetId;
+    public String getRoute(){return route;} public void setRoute(String value){route=value;}
+    public Long getTargetId(){return targetId;} public void setTargetId(Long value){targetId=value;}
     
     private String type; // e.g., "CONNECTION", "EVENT", "CHAT"
     

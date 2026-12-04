@@ -3,7 +3,6 @@ import {
   StyleSheet,
   Text,
   View,
-  SafeAreaView,
   TouchableOpacity,
   Image,
   TextInput,
@@ -13,7 +12,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL } from '../../config';
 
@@ -79,7 +78,7 @@ export default function ChatScreen1x1({ route, navigation }) {
 
   return (
     <View style={styles.container}>
-      <SafeAreaView style={styles.appBarSafe}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.appBarSafe}>
         <View style={styles.appBar}>
           <View style={styles.appBarLeft}>
             <TouchableOpacity onPress={() => navigation.goBack()} style={styles.iconBtn}>

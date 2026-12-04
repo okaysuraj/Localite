@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   View,
   Text,
@@ -6,8 +7,6 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
-  SafeAreaView,
-  Platform,
   Image,
   ActivityIndicator,
   Alert,
@@ -189,7 +188,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 24,
     paddingVertical: 12,
-    paddingTop: Platform.OS === 'android' ? 40 : 12,
+    paddingTop: 12,
     borderBottomWidth: 1,
     borderBottomColor: '#eae8e7',
     backgroundColor: '#fbf9f8',

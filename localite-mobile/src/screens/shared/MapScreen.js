@@ -6,20 +6,18 @@ import {
   Image,
   TouchableOpacity,
   Dimensions,
-  SafeAreaView,
   ScrollView,
-  Platform,
   ImageBackground,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import ProfileButton from '../../components/ProfileButton';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 const { width, height } = Dimensions.get('window');
 
 const FILTERS = ['NEAR ME', 'SOCIAL', 'SPORTS', 'CAFES', 'GATHERINGS'];
 
 export default function MapScreen({ navigation }) {
-  const insets = useSafeAreaInsets();
   const [selectedFilter, setSelectedFilter] = useState('NEAR ME');
   const [selectedMarker, setSelectedMarker] = useState(null);
 
@@ -66,8 +64,8 @@ export default function MapScreen({ navigation }) {
         style={styles.mapBackground}
       >
         {/* Top App Bar Overlay */}
-        <SafeAreaView style={styles.safeAreaOverlay}>
-          <View style={[styles.appBar, { marginTop: Platform.OS === 'android' ? insets.top : 0 }]}>
+        <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeAreaOverlay}>
+          <View style={styles.appBar}>
             <View style={styles.appBarLeft}>
               <Ionicons name="location" size={24} color="#000000" />
               <Text style={styles.appBarTitle}>Localite</Text>
@@ -76,14 +74,7 @@ export default function MapScreen({ navigation }) {
               <TouchableOpacity style={styles.iconBtn}>
                 <Ionicons name="notifications-outline" size={24} color="#44474d" />
               </TouchableOpacity>
-              <TouchableOpacity style={styles.profileBtn}>
-                <Image
-                  source={{
-                    uri: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBanyrDvcvhDd9E7Uao1bWhf5_uUaUGOiwpUgLUU4TpJMGAHrr4dI9oGK52o1zsOJL_-mRbWeP9SfxbpFx09mjs61rHwcJhcWwZOttIPIMVPokl-rM5kbkuUQK2iDAYQm6TQW40cI8T035fRoslBxNRX0YRwinSqBVjurzSsZDmY731fwhg8JtjrKzNm5vk8VvC0WTGcU0s7lXlTyFkdPUJGINzNz1ztwV4Br6lP6ISvjOPyhfWTJscbA',
-                  }}
-                  style={styles.profileImg}
-                />
-              </TouchableOpacity>
+              <ProfileButton />
             </View>
           </View>
 
@@ -268,18 +259,6 @@ const styles = StyleSheet.create({
   },
   iconBtn: {
     marginRight: 16,
-  },
-  profileBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#c5c6cd',
-    overflow: 'hidden',
-  },
-  profileImg: {
-    width: '100%',
-    height: '100%',
   },
   searchContainer: {
     alignItems: 'center',

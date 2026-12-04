@@ -22,12 +22,14 @@ public class Message {
 
     @ManyToOne
     @JoinColumn(name = "user_id")
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties({"email", "firebaseUid", "phoneNumber", "publicProfile", "liveActivity", "preciseLocation", "pushInvitations", "pushMessages", "pushLocation", "safetyAlerts", "emailDigest", "admin", "banned", "badges", "profileBoostedUntil"})
     private User sender;
 
+    @jakarta.persistence.Column(length=4000)
     private String content;
+    private String messageType = "TEXT";
+    @jakarta.persistence.Column(length=2048) private String metadata;
     
-    private String messageType = "TEXT"; // TEXT, VOICE, LOCATION
-    private String metadata; // URL for audio, or lat,lng for location
 
     private LocalDateTime sentAt;
 
@@ -41,6 +43,7 @@ public class Message {
         this.content = content;
         this.sentAt = LocalDateTime.now();
     }
+
 
     // Getters and Setters
     public Long getId() { return id; }

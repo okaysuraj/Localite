@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, TouchableOpacity, Image, Platform } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useNavigation } from '@react-navigation/native';
 import Svg, { Path } from 'react-native-svg';
@@ -154,7 +155,7 @@ const styles = StyleSheet.create({
     shadowRadius: 32,
     elevation: 4,
     zIndex: 10,
-    paddingTop: Platform.OS === 'android' ? 40 : 16,
+    paddingTop: 16,
   },
   iconBtn: { padding: 4 },
   headerTitle: {

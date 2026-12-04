@@ -9,6 +9,9 @@ import java.util.Optional;
 
 @Repository
 public interface RsvpRepository extends JpaRepository<Rsvp, Long> {
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select r from Rsvp r where r.ticketId = :ticketId")
+    Optional<Rsvp> findLockedByTicketId(@org.springframework.data.repository.query.Param("ticketId") String ticketId);
     List<Rsvp> findByEventId(Long eventId);
     List<Rsvp> findByUserId(Long userId);
     Optional<Rsvp> findByEventIdAndUserId(Long eventId, Long userId);

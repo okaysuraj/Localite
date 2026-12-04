@@ -18,9 +18,11 @@ public class MatchResult {
     private Event event;
 
     @ManyToOne
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties({"email","firebaseUid","phoneNumber","badges","admin","banned","publicProfile","liveActivity","preciseLocation","pushInvitations","pushMessages","pushLocation","safetyAlerts","emailDigest"})
     private User winner;
 
     @ManyToOne
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties({"email","firebaseUid","phoneNumber","badges","admin","banned","publicProfile","liveActivity","preciseLocation","pushInvitations","pushMessages","pushLocation","safetyAlerts","emailDigest"})
     private User loser;
 
     private String score; // e.g. "6-4, 6-2"

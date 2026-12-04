@@ -1,40 +1,46 @@
 package com.localite.backend.controller;
-
-import com.localite.backend.model.LocationUpdate;
-import com.localite.backend.model.User;
-import com.localite.backend.repository.UserRepository;
-import org.springframework.messaging.handler.annotation.DestinationVariable;
-import org.springframework.messaging.handler.annotation.MessageMapping;
-import org.springframework.messaging.handler.annotation.Payload;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
-import org.springframework.stereotype.Controller;
-
+import com.localite.backend.service.AccessService;
 import java.security.Principal;
-import java.util.Optional;
+import java.time.Instant;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.messaging.handler.annotation.*;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.web.bind.annotation.*;
 
-@Controller
+@RestController
+@RequestMapping("/api/events")
 public class LiveEventController {
-
-    private final SimpMessagingTemplate messagingTemplate;
-    private final UserRepository userRepository;
-
-    public LiveEventController(SimpMessagingTemplate messagingTemplate, UserRepository userRepository) {
-        this.messagingTemplate = messagingTemplate;
-        this.userRepository = userRepository;
+    private final AccessService access;private final SimpMessagingTemplate live;
+    private final Map<Long,Map<Long,Position>> positions=new ConcurrentHashMap<>();
+    public LiveEventController(AccessService access,SimpMessagingTemplate live){this.access=access;this.live=live;}
+    public record Input(Double latitude,Double longitude){}
+    public record Position(Long userId,String username,Double latitude,Double longitude,Instant updatedAt){}
+    private void expire(){
+        positions.values().forEach(map->map.values().removeIf(p->p.updatedAt().isBefore(Instant.now().minusSeconds(120))));
+        positions.entrySet().removeIf(entry->entry.getValue().isEmpty());
     }
-
-    // WebSocket Endpoint for Live Map Tracking
+    @GetMapping("/{eventId}/locations")
+    public Collection<Position> list(@PathVariable Long eventId,Principal principal){
+        access.participant(eventId,principal);expire();return List.copyOf(positions.getOrDefault(eventId,Map.of()).values());
+    }
+    @PostMapping("/{eventId}/location")
+    public Position update(@PathVariable Long eventId,@RequestBody Input input,Principal principal){
+        access.participant(eventId,principal);var actor=access.actor(principal);expire();
+        if(input.latitude()==null || input.longitude()==null || !Double.isFinite(input.latitude()) || !Double.isFinite(input.longitude())
+            || Math.abs(input.latitude())>90 || Math.abs(input.longitude())>180)throw new IllegalArgumentException("Invalid coordinates.");
+        if(positions.size()>1000 && !positions.containsKey(eventId))throw new IllegalArgumentException("Location service is busy. Try again.");
+        var members=positions.computeIfAbsent(eventId,id->new ConcurrentHashMap<>());
+        if(members.size()>=100 && !members.containsKey(actor.getId()))throw new IllegalArgumentException("Location sharing is full for this event.");
+        Position position=new Position(actor.getId(),actor.getUsername(),input.latitude(),input.longitude(),Instant.now());
+        members.put(actor.getId(),position);live.convertAndSend("/topic/event/"+eventId+"/location",position);return position;
+    }
+    @DeleteMapping("/{eventId}/location")
+    public Map<String,Object> stop(@PathVariable Long eventId,Principal principal){
+        var actor=access.actor(principal);var members=positions.get(eventId);if(members!=null)members.remove(actor.getId());
+        live.convertAndSend("/topic/event/"+eventId+"/location",(Object)Map.of("userId",actor.getId(),"stopped",true));
+        return Map.of("sharing",false);
+    }
     @MessageMapping("/event/{eventId}/location")
-    public void handleLocationUpdate(@DestinationVariable Long eventId, @Payload LocationUpdate update, Principal principal) {
-        if (principal != null) {
-            Optional<User> userOpt = userRepository.findByFirebaseUid(principal.getName());
-            userOpt.ifPresent(user -> {
-                // Attach the verified user ID to the update
-                update.setUserId(user.getId());
-                
-                // Broadcast to all subscribers of this event's location topic
-                messagingTemplate.convertAndSend("/topic/event/" + eventId + "/location", update);
-            });
-        }
-    }
+    public void updateLive(@DestinationVariable Long eventId,@Payload Input input,Principal principal){update(eventId,input,principal);}
 }

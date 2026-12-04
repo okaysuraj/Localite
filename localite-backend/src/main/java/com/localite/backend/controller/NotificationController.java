@@ -31,7 +31,7 @@ public class NotificationController {
         Optional<User> userOpt = userRepository.findByFirebaseUid(principal.getName());
         if (userOpt.isPresent()) {
             List<Notification> notifications = notificationRepository.findByUserIdOrderByCreatedAtDesc(userOpt.get().getId());
-            return ResponseEntity.ok(notifications);
+            return ResponseEntity.ok(notifications.stream().limit(100).toList());
         }
         return ResponseEntity.notFound().build();
     }

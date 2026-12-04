@@ -1,25 +1,23 @@
 import { Platform } from 'react-native';
 
+// Opaque surfaces keep contrast predictable with reduced transparency enabled.
 export const colors = {
-  bg: '#FFFFFF',
-  bgSubtle: '#F7F6F3',
-  fg: '#1A1A1A',
-  fgMuted: '#6B6B6B',
-  fgFaint: '#A0A0A0',
-  border: '#E8E8E8',
-  accent: '#1A6B4A',
-  accentHover: '#155A3E',
-  accentSubtle: '#EDF5F0',
-  error: '#C0392B',
-  errorSubtle: '#FDECEB',
-  live: '#E67E22',
+  bg: '#F2F4F3', bgSubtle: '#E9EEEB', surface: '#FFFFFF',
+  fg: '#19251F', fgMuted: '#637168', fgFaint: '#818C85', border: '#DAE2DC',
+  accent: '#176B4B', accentHover: '#10543A', accentSubtle: '#E5F1E9',
+  error: '#B83232', errorSubtle: '#FAEAEA',
+  blue: '#3168A1', blueSubtle: '#EAF1F9',
+  orange: '#A65B18', orangeSubtle: '#FAEEDF', live: '#A65B18',
 };
 
 export const typography = {
-  fontFamily: Platform.select({ ios: 'System', android: 'Roboto', default: 'System' }),
+  fontFamily: Platform.select({ ios: 'System', android: 'sans-serif', default: 'system-ui' }),
 };
 
-export default {
-  colors,
-  typography,
+export const palette = {
+  bg: colors.bg, card: colors.surface, ink: colors.fg, muted: colors.fgMuted,
+  green: colors.accent, line: colors.border, red: colors.error,
+  soft: colors.accentSubtle, blue: colors.blue, orange: colors.orange,
 };
+
+export default { colors, typography };

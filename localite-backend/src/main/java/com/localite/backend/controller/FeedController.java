@@ -24,11 +24,12 @@ public class FeedController {
     private final FollowRepository followRepository;
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
+    private final com.localite.backend.service.AccessService access;
 
-    public FeedController(FollowRepository followRepository, EventRepository eventRepository, UserRepository userRepository) {
+    public FeedController(FollowRepository followRepository, EventRepository eventRepository, UserRepository userRepository,com.localite.backend.service.AccessService access) {
         this.followRepository = followRepository;
         this.eventRepository = eventRepository;
-        this.userRepository = userRepository;
+        this.userRepository = userRepository;this.access=access;
     }
 
     @GetMapping
@@ -43,6 +44,7 @@ public class FeedController {
         // Get all users current user is following
         List<User> following = followRepository.findByFollowerId(currentUser.getId()).stream()
                 .map(Follow::getFollowing)
+                .filter(person->!person.isBanned()&&!access.blocked(currentUser.getId(),person.getId()))
                 .collect(Collectors.toList());
 
         if (following.isEmpty()) {
@@ -57,8 +59,9 @@ public class FeedController {
         List<FeedItem> feedItems = new ArrayList<>();
 
         for (Event event : allEvents) {
+            if(!access.canViewEvent(event,currentUser))continue;
             // If a followed user is the host
-            if (event.getHost() != null && followingIds.contains(event.getHost().getId())) {
+            if (event.getHost() != null && event.getHost().isLiveActivity() && followingIds.contains(event.getHost().getId())) {
                 feedItems.add(new FeedItem(event, "HOSTED", event.getHost()));
             }
             // Wait, we could also check rsvps but Event entity doesn't have direct access to Rsvps without querying
@@ -68,7 +71,7 @@ public class FeedController {
         // Sort by event date descending
         feedItems.sort(Comparator.comparing((FeedItem item) -> item.getEvent().getDate()).reversed());
 
-        return ResponseEntity.ok(feedItems);
+        return ResponseEntity.ok(feedItems.stream().limit(50).toList());
     }
 }
 
@@ -85,5 +88,5 @@ class FeedItem {
 
     public Event getEvent() { return event; }
     public String getAction() { return action; }
-    public User getActor() { return actor; }
+    public java.util.Map<String,Object> getActor() { return com.localite.backend.dto.ProfileView.publicProfile(actor); }
 }

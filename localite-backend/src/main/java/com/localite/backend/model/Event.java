@@ -16,6 +16,7 @@ public class Event {
     
     @ManyToOne
     @jakarta.persistence.JoinColumn(name = "host_id")
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties({"email", "firebaseUid", "phoneNumber", "publicProfile", "liveActivity", "preciseLocation", "pushInvitations", "pushMessages", "pushLocation", "safetyAlerts", "emailDigest", "admin", "banned", "badges", "profileBoostedUntil"})
     private User host;
 
     @jakarta.persistence.OneToMany(mappedBy = "event", cascade = jakarta.persistence.CascadeType.ALL)
@@ -89,6 +90,7 @@ public class Event {
     public User getHost() { return host; }
     public void setHost(User host) { this.host = host; }
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
     public java.util.List<Rsvp> getRsvps() { return rsvps; }
     public void setRsvps(java.util.List<Rsvp> rsvps) { this.rsvps = rsvps; }
 

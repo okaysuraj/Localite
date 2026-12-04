@@ -3,7 +3,6 @@ import {
   StyleSheet,
   Text,
   View,
-  SafeAreaView,
   TouchableOpacity,
   Image,
   TextInput,
@@ -13,7 +12,7 @@ import {
   Keyboard,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getEventMessages, sendEventMessage, getEventById } from '../../services/api';
 import { useWebSocket } from '../../context/WebSocketContext';
 import { useAuth } from '../../context/AuthContext';
@@ -86,7 +85,7 @@ export default function EventGroupChatScreen({ route, navigation }) {
 
   return (
     <View style={styles.container}>
-      <SafeAreaView style={styles.appBarSafe}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.appBarSafe}>
         <View style={styles.appBar}>
           <View style={styles.appBarLeft}>
             <TouchableOpacity onPress={() => navigation.goBack()} style={styles.iconBtn}>
