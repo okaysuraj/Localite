@@ -45,7 +45,7 @@ public class DirectMessageController {
         String type=input.messageType()==null?"TEXT":input.messageType();
         if(!List.of("TEXT","IMAGE","VOICE","LOCATION").contains(type)) throw new IllegalArgumentException("Unsupported message type.");
         if(input.content()==null || input.content().isBlank() || input.content().length()>4000)
-            throw new IllegalArgumentException("Messages must contain 1?4000 characters.");
+            throw new IllegalArgumentException("Messages must contain 1-4000 characters.");
         if(!"TEXT".equals(type) && (input.metadata()==null || input.metadata().length()>2048))
             throw new IllegalArgumentException("This attachment is invalid.");
         attachments.validate(type,input.metadata(),sender.getId(),receiver.getId(),null);

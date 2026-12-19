@@ -25,12 +25,14 @@ public class ReviewController {
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
     private final RsvpRepository rsvpRepository;
+    private final com.localite.backend.service.AccessService access;
 
-    public ReviewController(ReviewRepository reviewRepository, EventRepository eventRepository, UserRepository userRepository, RsvpRepository rsvpRepository) {
+    public ReviewController(ReviewRepository reviewRepository, EventRepository eventRepository, UserRepository userRepository, RsvpRepository rsvpRepository, com.localite.backend.service.AccessService access) {
         this.reviewRepository = reviewRepository;
         this.eventRepository = eventRepository;
         this.userRepository = userRepository;
         this.rsvpRepository = rsvpRepository;
+        this.access = access;
     }
 
     @org.springframework.transaction.annotation.Transactional
@@ -81,8 +83,12 @@ public class ReviewController {
     }
 
     @GetMapping("/users/{userId}/reviews")
-    public ResponseEntity<List<Review>> getUserReviews(@PathVariable Long userId) {
-        return ResponseEntity.ok(reviewRepository.findByHostId(userId).stream().limit(100).toList());
+    public ResponseEntity<List<Review>> getUserReviews(@PathVariable Long userId, Principal principal) {
+        User actor = access.actor(principal);
+        if (!actor.getId().equals(userId)) access.recipient(userId, principal);
+        return ResponseEntity.ok(reviewRepository.findByHostId(userId).stream()
+            .filter(r -> r.getEvent() == null || access.canViewEvent(r.getEvent(), actor))
+            .limit(100).toList());
     }
 }
 

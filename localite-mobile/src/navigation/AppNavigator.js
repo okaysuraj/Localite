@@ -12,7 +12,6 @@ import WelcomeCarouselScreen from '../screens/auth/WelcomeCarouselScreen';
 import LoginScreen from '../screens/auth/LoginScreen';
 import SignupScreen from '../screens/auth/SignupScreen';
 import EmailVerificationScreen from '../screens/auth/EmailVerificationScreen';
-import HomeScreen from '../screens/shared/HomeScreen';
 import SearchExploreScreen from '../screens/shared/SearchExploreScreen';
 import CreateEventScreen from '../screens/events/CreateEventScreen';
 import EventDetailScreen from '../screens/events/EventDetailScreen';
@@ -44,31 +43,50 @@ import SafetyCenterScreen from '../screens/settings/SafetyCenterScreen';
 import VerificationCenterScreen from '../screens/settings/VerificationCenterScreen';
 import LiveMapTrackingScreen from '../screens/matches/LiveMapTrackingScreen';
 import LogoutDeleteAccountScreen from '../screens/shared/LogoutDeleteAccountScreen';
+import LegalScreen from '../screens/shared/LegalScreen';
 
 const Stack = createNativeStackNavigator();
 const navigation = createNavigationContainerRef();
 const theme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, primary: colors.accent, background: colors.bg, card: colors.surface, text: colors.fg, border: colors.border } };
 const screens = {
   MainApp: MainTabs,
-  EventDetail: EventDetailScreen, CreateEvent: CreateEventScreen, MyEvents: MyEventsScreen,
-  EventsList: SearchExploreScreen, Discover: SearchExploreScreen,
-  EventGroupChat: ConversationScreen, Chat: ConversationScreen, DirectMessage: ConversationScreen, ChatScreen1x1: ConversationScreen,
-  MessagesInbox: MessagesInboxScreen, NewConversation: NewConversationScreen, MessageRequestsScreen: MessagesInboxScreen,
-  SettingsHome: SettingsHomeScreen, EditProfile: EditProfileScreen, AccountSettings: AccountSettingsScreen,
-  NotificationSettings: PreferencesScreen, PrivacySettings: PreferencesScreen,
-  PublicProfile: PublicProfileScreen, Followers: FollowersScreen, ReportUser: ReportScreen, ReportEvent: ReportScreen,
-  ReputationReviews: ReputationReviewsScreen, WriteReview: WriteReviewScreen,
-  EventParticipants: AttendeesScreen, AttendeeManagement: AttendeesScreen,
-  TicketQRCode: TicketQRCodeScreen, EntryPass: TicketQRCodeScreen, Scanner: ScannerScreen,
-  MediaViewer: MediaViewerScreen, Notifications: NotificationsScreen,
-  OrganizerDashboard: OrganizerDashboardScreen, Analytics: OrganizerDashboardScreen, RevenueDashboard: OrganizerDashboardScreen,
-  AdminDashboard: AdminDashboardScreen, Leaderboard: LeaderboardScreen, MatchHistory: MatchHistoryScreen,
-  TeamFormation: TeamFormationScreen, FindPlayers: SuggestedPeopleScreen,
-  SafetyCenter: SafetyCenterScreen, EmergencySOS: SafetyCenterScreen,
-  VerificationCenter: VerificationCenterScreen, LiveMapTracking: LiveMapTrackingScreen, LogoutDeleteAccount: LogoutDeleteAccountScreen,
-  // Older entry points now open the same saved event form instead of disconnected wizards.
-  CreateEventBasicInfo: CreateEventScreen, CreateEventDateTime: CreateEventScreen, CreateEventLocationPicker: CreateEventScreen,
-  CreateEventCapacityRules: CreateEventScreen, CreateEventPaymentSetup: CreateEventScreen, CreateEventReviewPublish: CreateEventScreen,
+  EventDetail: EventDetailScreen,
+  CreateEvent: CreateEventScreen,
+  MyEvents: MyEventsScreen,
+  SearchExplore: SearchExploreScreen,
+  EventGroupChat: ConversationScreen,
+  DirectMessage: ConversationScreen,
+  MessagesInbox: MessagesInboxScreen,
+  NewConversation: NewConversationScreen,
+  SettingsHome: SettingsHomeScreen,
+  EditProfile: EditProfileScreen,
+  AccountSettings: AccountSettingsScreen,
+  NotificationSettings: PreferencesScreen,
+  PrivacySettings: PreferencesScreen,
+  PublicProfile: PublicProfileScreen,
+  Followers: FollowersScreen,
+  ReportUser: ReportScreen,
+  ReportEvent: ReportScreen,
+  ReputationReviews: ReputationReviewsScreen,
+  WriteReview: WriteReviewScreen,
+  EventParticipants: AttendeesScreen,
+  AttendeeManagement: AttendeesScreen,
+  TicketQRCode: TicketQRCodeScreen,
+  Scanner: ScannerScreen,
+  MediaViewer: MediaViewerScreen,
+  Notifications: NotificationsScreen,
+  OrganizerDashboard: OrganizerDashboardScreen,
+  AdminDashboard: AdminDashboardScreen,
+  Leaderboard: LeaderboardScreen,
+  MatchHistory: MatchHistoryScreen,
+  TeamFormation: TeamFormationScreen,
+  FindPlayers: SuggestedPeopleScreen,
+  SafetyCenter: SafetyCenterScreen,
+  VerificationCenter: VerificationCenterScreen,
+  LiveMapTracking: LiveMapTrackingScreen,
+  LogoutDeleteAccount: LogoutDeleteAccountScreen,
+  TermsOfService: LegalScreen,
+  PrivacyPolicy: LegalScreen,
 };
 export default function AppNavigator() {
   const reducedMotion = useReducedMotion();
@@ -83,7 +101,7 @@ export default function AppNavigator() {
     else navigation.navigate(['SafetyCenter', 'MessagesInbox'].includes(target.route) ? target.route : 'Notifications');
     clearTarget();
   }, [target, ready, user?.id]);
-  if (loading) return <View style={{ flex: 1, backgroundColor: '#f7f8f5', alignItems: 'center', justifyContent: 'center' }}><StatusBar style="dark" /><ActivityIndicator color="#1a6b4a" /></View>;
+  if (loading) return <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><StatusBar style="dark" /><ActivityIndicator color={colors.accent} /></View>;
   return <NavigationContainer theme={theme} ref={navigation} onReady={() => setReady(true)}>
     <Stack.Navigator screenOptions={{ headerShown: false, statusBarStyle: 'dark', statusBarAnimation: 'fade', animation: reducedMotion ? 'fade' : 'default', gestureEnabled: true, contentStyle: { backgroundColor: colors.bg } }}>
       {user?.id ? Object.entries(screens).map(([name, component]) => <Stack.Screen key={name} name={name} component={component} />) : <>
@@ -91,6 +109,8 @@ export default function AppNavigator() {
         <Stack.Screen name="Login" component={LoginScreen} />
         <Stack.Screen name="Signup" component={SignupScreen} />
         <Stack.Screen name="EmailVerification" component={EmailVerificationScreen} />
+        <Stack.Screen name="TermsOfService" component={LegalScreen} />
+        <Stack.Screen name="PrivacyPolicy" component={LegalScreen} />
       </>}
     </Stack.Navigator>
   </NavigationContainer>;

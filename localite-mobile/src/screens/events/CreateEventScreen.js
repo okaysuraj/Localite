@@ -2,7 +2,7 @@ import DateTimeField from '../../components/ui/DateTimeField';
 import StepProgress from '../../components/ui/StepProgress';
 import SegmentedControl from '../../components/ui/SegmentedControl';
 import { useEffect, useState } from 'react';
-import { Alert, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import * as Location from 'expo-location';
 import { createEvent, getEventById, updateEvent } from '../../services/api';
 import { selectAndUpload } from '../../services/media';

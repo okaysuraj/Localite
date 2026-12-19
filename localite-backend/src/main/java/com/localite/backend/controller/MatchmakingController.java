@@ -162,24 +162,29 @@ public class MatchmakingController {
     public ResponseEntity<?> assignTeam(Principal principal, @PathVariable Long eventId, @RequestBody Map<String, Object> payload) {
         if (principal == null) return ResponseEntity.status(401).body("Unauthorized");
         
-        access.host(eventId,principal);
-        String targetUserIdStr = (String) payload.get("userId");
-        String teamName = (String) payload.get("team");
-        
-        if (targetUserIdStr == null || teamName == null || teamName.length()>80) return ResponseEntity.badRequest().body("Missing userId or team");
-        
+        access.host(eventId, principal);
+        Object rawUserId = payload.get("userId");
+        Object rawTeam = payload.get("team");
+        String targetUserIdStr = rawUserId == null ? null : String.valueOf(rawUserId).trim();
+        String teamName = rawTeam == null ? null : String.valueOf(rawTeam).trim();
+
+        if (targetUserIdStr == null || targetUserIdStr.isEmpty() || teamName == null || teamName.isEmpty() || teamName.length() > 80) {
+            return ResponseEntity.badRequest().body("Missing userId or team");
+        }
+
         Optional<Event> eventOpt = eventRepository.findById(eventId);
         if (eventOpt.isEmpty()) return ResponseEntity.notFound().build();
-        
+
         // Find RSVP
-        Optional<Rsvp> rsvpOpt = rsvpRepository.findByEventIdAndUserId(eventId,Long.valueOf(targetUserIdStr)).filter(r -> r.getStatus()==com.localite.backend.model.RsvpStatus.GOING || r.getStatus()==com.localite.backend.model.RsvpStatus.ATTENDED);
-            
+        Optional<Rsvp> rsvpOpt = rsvpRepository.findByEventIdAndUserId(eventId, Long.valueOf(targetUserIdStr))
+                .filter(r -> r.getStatus() == com.localite.backend.model.RsvpStatus.GOING || r.getStatus() == com.localite.backend.model.RsvpStatus.ATTENDED);
+
         if (rsvpOpt.isEmpty()) return ResponseEntity.badRequest().body("User has not RSVPed to this event");
-        
+
         Rsvp rsvp = rsvpOpt.get();
         rsvp.setTeam(teamName);
         rsvpRepository.save(rsvp);
-        
+
         return ResponseEntity.ok(Map.of("message", "Team assigned successfully", "team", teamName));
     }
 
@@ -189,25 +194,30 @@ public class MatchmakingController {
     }
 
     @GetMapping("/history/{userId}")
-    public ResponseEntity<?> getMatchHistory(@PathVariable Long userId) {
+    public ResponseEntity<?> getMatchHistory(@PathVariable Long userId, Principal principal) {
+        User actor = access.actor(principal);
+        if (!actor.getId().equals(userId)) {
+            access.recipient(userId, principal);
+        }
         List<MatchResult> history = matchResultRepository.findByWinnerIdOrLoserId(userId, userId);
-        
+
         List<Map<String, Object>> response = new ArrayList<>();
         for (MatchResult res : history) {
-            response.add(Map.of(
-                "id", res.getId(),
-                "eventTitle", res.getEvent().getTitle(),
-                "category", res.getEvent().getCategory(),
-                "winner", res.getWinner().getUsername(),
-                "loser", res.getLoser().getUsername(),
-                "score", res.getScore(),
-                "date", res.getEvent().getDate().toString()
-            ));
+            Event event = res.getEvent();
+            if (event == null || !access.canViewEvent(event, actor)) continue;
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", res.getId());
+            item.put("eventTitle", event.getTitle() == null ? "" : event.getTitle());
+            item.put("category", event.getCategory() == null ? "" : event.getCategory());
+            item.put("winner", res.getWinner().getUsername());
+            item.put("loser", res.getLoser().getUsername());
+            item.put("score", res.getScore() == null ? "" : res.getScore());
+            item.put("date", event.getDate() == null ? "" : event.getDate().toString());
+            response.add(item);
         }
-        
-        // Sort by date descending
-        response.sort((a, b) -> ((String) b.get("date")).compareTo((String) a.get("date")));
-        
+
+        response.sort((a, b) -> String.valueOf(b.get("date")).compareTo(String.valueOf(a.get("date"))));
+
         return ResponseEntity.ok(response.stream().limit(100).toList());
     }
 }

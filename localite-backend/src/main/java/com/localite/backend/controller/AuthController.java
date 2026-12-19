@@ -35,7 +35,7 @@ public class AuthController {
             return ResponseEntity.badRequest().body("A sign-in email is required");
         }
         String email = identity.getEmail().trim().toLowerCase(Locale.ROOT);
-        String requestedName = request.username() == null ? "" : request.username().trim();
+        String requestedName = (request == null || request.username() == null) ? "" : request.username().trim();
         if (requestedName.length() > 80) {
             return ResponseEntity.badRequest().body("Your name must be 80 characters or fewer");
         }

@@ -2,6 +2,7 @@ package com.localite.backend.controller;
 
 import com.localite.backend.dto.AnalyticsResponse;
 import com.localite.backend.model.Event;
+import com.localite.backend.model.Review;
 import com.localite.backend.model.User;
 import com.localite.backend.repository.EventRepository;
 import com.localite.backend.repository.ReviewRepository;
@@ -16,8 +17,11 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -47,47 +51,58 @@ public class AnalyticsController {
         Long hostId = currentUser.getId();
 
         List<Event> hostedEvents = eventRepository.findByHostId(hostId);
-        
+        List<Review> hostReviews = reviewRepository.findByHostId(hostId);
+        Map<Long, List<Integer>> ratingsByEvent = new HashMap<>();
+        for (Review review : hostReviews) {
+            if (review.getEvent() != null && review.getEvent().getId() != null) {
+                ratingsByEvent.computeIfAbsent(review.getEvent().getId(), ignored -> new ArrayList<>())
+                        .add(review.getRating());
+            }
+        }
+
         AnalyticsResponse response = new AnalyticsResponse();
         response.setTotalEventsHosted(hostedEvents.size());
-        
+
         int totalAttendees = 0;
         int upcomingCount = 0;
-        List<AnalyticsResponse.EventPerformance> recentEvents = new ArrayList<>();
-        Map<String, Integer> attendeesByMonth = new TreeMap<>();
-        
+        List<Event> pastEvents = new ArrayList<>();
+        Map<YearMonth, Integer> attendeesByMonth = new TreeMap<>();
+
         LocalDateTime now = LocalDateTime.now();
         DateTimeFormatter monthFormatter = DateTimeFormatter.ofPattern("MMM yyyy");
         DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("MMM dd, yyyy");
 
         for (Event event : hostedEvents) {
-            totalAttendees += event.getAttendees();
-            
+            int attendees = event.getAttendees();
+            totalAttendees += attendees;
+            if (event.getDate() == null) continue;
+
             if (event.getDate().isAfter(now)) {
                 upcomingCount++;
             } else {
-                // Calculate rating for this specific event
-                // Assuming we can get reviews for this host. But reviews are for host, not specific event currently.
-                // We'll just show the host's overall average rating on the event, or 0 if none.
-                // Since our Review entity doesn't link to an Event natively in the MVP, we'll mock the per-event rating with the host's average for now.
-                recentEvents.add(new AnalyticsResponse.EventPerformance(
-                    event.getTitle(),
-                    event.getDate().format(dateFormatter),
-                    event.getAttendees(),
-                    currentUser.getAverageRating()
-                ));
+                pastEvents.add(event);
             }
-            
-            String monthKey = event.getDate().format(monthFormatter);
-            attendeesByMonth.put(monthKey, attendeesByMonth.getOrDefault(monthKey, 0) + event.getAttendees());
+
+            YearMonth monthKey = YearMonth.from(event.getDate());
+            attendeesByMonth.put(monthKey, attendeesByMonth.getOrDefault(monthKey, 0) + attendees);
         }
 
-        // Sort recent events by date (descending string compare works somewhat, but let's just reverse the list or let the frontend handle it)
-        // For simplicity, we just pass the list.
+        pastEvents.sort(Comparator.comparing(Event::getDate).reversed());
+        List<AnalyticsResponse.EventPerformance> recentEvents = new ArrayList<>();
+        for (Event event : pastEvents) {
+            List<Integer> scores = ratingsByEvent.getOrDefault(event.getId(), List.of());
+            double avg = scores.isEmpty() ? 0.0 : scores.stream().mapToInt(Integer::intValue).average().orElse(0.0);
+            recentEvents.add(new AnalyticsResponse.EventPerformance(
+                event.getTitle(),
+                event.getDate().format(dateFormatter),
+                event.getAttendees(),
+                Math.round(avg * 10.0) / 10.0
+            ));
+        }
 
         List<AnalyticsResponse.ChartData> chartData = new ArrayList<>();
-        for (Map.Entry<String, Integer> entry : attendeesByMonth.entrySet()) {
-            chartData.add(new AnalyticsResponse.ChartData(entry.getKey(), entry.getValue()));
+        for (Map.Entry<YearMonth, Integer> entry : attendeesByMonth.entrySet()) {
+            chartData.add(new AnalyticsResponse.ChartData(entry.getKey().format(monthFormatter), entry.getValue()));
         }
 
         response.setTotalAttendees(totalAttendees);

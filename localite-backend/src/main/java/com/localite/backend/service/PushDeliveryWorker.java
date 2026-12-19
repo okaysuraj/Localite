@@ -15,7 +15,7 @@ public class PushDeliveryWorker {
     private final com.localite.backend.repository.DeviceInstallationRepository devices;
     private final TransactionTemplate transaction;
     public PushDeliveryWorker(PushDeliveryRepository jobs,PlatformTransactionManager manager,com.localite.backend.repository.DeviceInstallationRepository devices){this.jobs=jobs;this.devices=devices;this.transaction=new TransactionTemplate(manager);}
-    private record Dispatch(Long id,String token,Long notificationId,String route,Long targetId){}
+    private record Dispatch(Long id,String token,Long notificationId,String title,String body,String route,Long targetId){}
     @Scheduled(fixedDelay=5000,initialDelay=15000)
     public void deliver() {
         List<Dispatch> batch=transaction.execute(status->{
@@ -29,7 +29,10 @@ public class PushDeliveryWorker {
                     job.setStatus("CANCELLED");continue;
                 }
                 job.setStatus("SENDING");job.setNextAttempt(Instant.now().plusSeconds(300));job.setAttempts(job.getAttempts()+1);
-                result.add(new Dispatch(job.getId(),job.getDevice().getToken(),job.getNotification().getId(),job.getRoute(),job.getTargetId()));
+                String title="SAFETY".equals(kind)?"Localite Safety Alert":"CHAT".equals(kind)?"New Message":"Localite";
+                String message=job.getNotification().getMessage();
+                String body=(message==null || message.isBlank())?"You have a new update.":message;
+                result.add(new Dispatch(job.getId(),job.getDevice().getToken(),job.getNotification().getId(),title,body,job.getRoute(),job.getTargetId()));
             }
             return result;
         });
@@ -38,7 +41,7 @@ public class PushDeliveryWorker {
             String result="DELIVERED";
             try{
                 var builder=com.google.firebase.messaging.Message.builder().setToken(job.token())
-                    .setNotification(com.google.firebase.messaging.Notification.builder().setTitle("Localite").setBody("You have a new update.").build())
+                    .setNotification(com.google.firebase.messaging.Notification.builder().setTitle(job.title()).setBody(job.body()).build())
                     .setAndroidConfig(AndroidConfig.builder().setPriority(AndroidConfig.Priority.HIGH)
                         .setNotification(AndroidNotification.builder().setChannelId("localite-updates").setTag("localite-"+job.notificationId()).build()).build())
                     .putData("notificationId",job.notificationId().toString());

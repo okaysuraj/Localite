@@ -28,6 +28,8 @@ const sections = [
   { title: 'Support & safety', rows: [
     ['Safety center', 'SafetyCenter', 'shield-checkmark-outline'],
     ['Verification', 'VerificationCenter', 'checkmark-circle-outline'],
+    ['Terms of service', 'TermsOfService', 'document-text-outline'],
+    ['Privacy policy', 'PrivacyPolicy', 'lock-closed-outline'],
   ] },
 ];
 

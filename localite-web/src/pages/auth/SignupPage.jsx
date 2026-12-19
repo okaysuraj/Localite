@@ -1,151 +1,164 @@
-import { useState, useContext } from 'react';
-import { AuthContext } from '../../context/AuthContext';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeSlash } from '@phosphor-icons/react';
+import { ArrowRight, GoogleLogo, Eye, EyeSlash } from '@phosphor-icons/react';
+import { useAuth } from '../../context/AuthContext';
+import { Button, Card, ErrorBanner, Field, Page } from '../../components/UI';
 
-const SignupPage = () => {
-  const [formData, setFormData] = useState({ username: '', email: '', password: '' });
+export default function SignupPage() {
+  const { register, loginWithGoogle } = useAuth();
+  const navigate = useNavigate();
+  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [agreeTerms, setAgreeTerms] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-
-  const { register } = useContext(AuthContext);
-  const navigate = useNavigate();
+  const [notice, setNotice] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.username || !formData.email || !formData.password) {
-      setError('Please fill all fields');
-      return;
-    }
-    if (!agreeTerms) {
-      setError('Please agree to the terms to continue');
-      return;
-    }
-
-    setLoading(true);
     setError('');
-
+    setNotice('');
+    if (!agreeTerms) {
+      setError('Please agree to the Terms of Service and Privacy Policy.');
+      return;
+    }
+    if (!username.trim() || !email.trim() || !password) {
+      setError('Add your name, email address, and a password.');
+      return;
+    }
+    setBusy(true);
     try {
-      await register(formData.username, formData.email, formData.password);
-      navigate('/verify-email');
+      const res = await register(username.trim(), email.trim(), password);
+      if (res?.success) setNotice(res.message);
     } catch (err) {
-      setError(err.message || 'Something went wrong');
+      setError(err.message || 'Could not create your account.');
     } finally {
-      setLoading(false);
+      setBusy(false);
+    }
+  };
+
+  const handleGoogle = async () => {
+    setError('');
+    setNotice('');
+    if (!agreeTerms) {
+      setError('Please agree to the Terms of Service and Privacy Policy.');
+      return;
+    }
+    setGoogleBusy(true);
+    try {
+      const res = await loginWithGoogle(username.trim() || undefined);
+      if (res?.success) navigate('/dashboard', { replace: true });
+    } catch (err) {
+      setError(err.message || 'Could not sign in with Google.');
+    } finally {
+      setGoogleBusy(false);
     }
   };
 
   return (
-    <main className="min-h-[100dvh] flex items-center justify-center bg-white px-6 py-12">
-      <div className="w-full max-w-[400px] animate-fade-in-up">
-        {/* Header */}
-        <div className="mb-10">
-          <Link to="/" className="text-xl font-semibold text-fg tracking-tight inline-block mb-8">
-            localite
+    <Page
+      maxWidth="max-w-md"
+      eyebrow="JOIN LOCALITE"
+      title="Make yourself at home."
+      subtitle="Meet the people who make your neighborhood yours."
+    >
+      <ErrorBanner message={error} />
+      {notice && (
+        <div className="space-y-2 rounded-2xl border border-accent/25 bg-accent-subtle px-4 py-3 text-sm text-accent">
+          <p>{notice}</p>
+          <Link to="/login" className="inline-block font-semibold underline">
+            Back to sign in
           </Link>
-          <h1 className="text-title text-fg mb-2">Create your account</h1>
-          <p className="text-body-sm text-fg-muted">
-            Join the community and discover what's happening nearby.
-          </p>
         </div>
-
-        {/* Error */}
-        {error && (
-          <div className="bg-error-subtle text-error text-body-sm px-4 py-3 rounded-sm mb-6">{error}</div>
-        )}
-
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <div>
-            <label htmlFor="full-name" className="block text-body-sm font-medium text-fg mb-2">
-              Full name
-            </label>
-            <input
-              className="input-bordered"
-              id="full-name"
-              placeholder="Your name"
-              type="text"
-              value={formData.username}
-              onChange={(e) => setFormData({ ...formData, username: e.target.value })}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="email" className="block text-body-sm font-medium text-fg mb-2">
-              Email
-            </label>
-            <input
-              className="input-bordered"
-              id="email"
-              placeholder="you@example.com"
-              type="email"
-              value={formData.email}
-              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="password" className="block text-body-sm font-medium text-fg mb-2">
-              Password
-            </label>
+      )}
+      <Card>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <Field
+            label="Your name"
+            autoComplete="name"
+            placeholder="What should we call you?"
+            maxLength={80}
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            disabled={busy || googleBusy}
+          />
+          <Field
+            label="Email address"
+            type="email"
+            autoComplete="email"
+            placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            disabled={busy || googleBusy}
+          />
+          <div className="space-y-1.5">
+            <span className="block text-sm font-medium text-fg">Password</span>
             <div className="relative">
               <input
-                className="input-bordered pr-10"
-                id="password"
-                placeholder="At least 8 characters"
                 type={showPassword ? 'text' : 'password'}
-                value={formData.password}
-                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                autoComplete="new-password"
+                placeholder="Choose a password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={busy || googleBusy}
+                className="w-full rounded-input border border-border bg-surface px-3.5 py-2.5 pr-11 text-sm text-fg placeholder:text-fg-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:bg-bg-subtle"
               />
               <button
                 type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-fg-faint hover:text-fg-muted transition-colors"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-fg-muted hover:text-fg"
               >
-                {showPassword ? <EyeSlash size={18} weight="bold" /> : <Eye size={18} weight="bold" />}
+                {showPassword ? <EyeSlash size={18} /> : <Eye size={18} />}
               </button>
             </div>
           </div>
-
-          {/* Terms checkbox */}
-          <div className="flex items-start gap-3">
+          <label className="flex items-start gap-2.5 text-xs text-fg-muted">
             <input
-              className="mt-1 w-4 h-4 rounded-sm border border-border text-accent accent-accent cursor-pointer"
-              id="terms"
               type="checkbox"
               checked={agreeTerms}
               onChange={(e) => setAgreeTerms(e.target.checked)}
+              disabled={busy || googleBusy}
+              className="mt-0.5 h-4 w-4 rounded accent-[#176B4B]"
             />
-            <label className="text-body-sm text-fg-muted cursor-pointer leading-snug" htmlFor="terms">
+            <span>
               I agree to the{' '}
-              <Link to="/terms" className="text-accent hover:underline">
+              <Link to="/terms" className="font-semibold text-accent hover:underline">
                 Terms of Service
               </Link>{' '}
               and{' '}
-              <Link to="/privacy" className="text-accent hover:underline">
+              <Link to="/privacy" className="font-semibold text-accent hover:underline">
                 Privacy Policy
               </Link>
               .
-            </label>
-          </div>
-
-          <button type="submit" disabled={loading} className="btn-primary w-full py-3">
-            {loading ? 'Creating account...' : 'Create account'}
-          </button>
+            </span>
+          </label>
+          <Button type="submit" className="w-full" busy={busy} disabled={googleBusy}>
+            Create account <ArrowRight size={16} />
+          </Button>
         </form>
+      </Card>
 
-        {/* Sign in link */}
-        <p className="text-body-sm text-fg-muted text-center mt-8">
-          Already have an account?{' '}
-          <Link to="/login" className="text-accent font-medium hover:underline">
-            Sign in
-          </Link>
-        </p>
-      </div>
-    </main>
+      <div className="text-center text-xs text-fg-muted">or continue with</div>
+      <Button
+        variant="secondary"
+        className="w-full"
+        busy={googleBusy}
+        disabled={busy}
+        onClick={handleGoogle}
+      >
+        <GoogleLogo size={18} weight="bold" /> Continue with Google
+      </Button>
+
+      <p className="text-center text-sm text-fg-muted">
+        Already part of the circle?{' '}
+        <Link to="/login" className="font-semibold text-accent hover:text-accent-hover">
+          Sign in
+        </Link>
+      </p>
+    </Page>
   );
-};
-
-export default SignupPage;
+}

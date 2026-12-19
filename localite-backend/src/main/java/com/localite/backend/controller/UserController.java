@@ -104,7 +104,8 @@ public class UserController {
             }
             if (updatedUser.profilePhotoUrl() != null) {
                 String value = updatedUser.profilePhotoUrl().trim();
-                if (value.length() > 2048) throw new IllegalArgumentException("Invalid profilePhotoUrl.");
+                boolean allowed = value.isEmpty() || value.startsWith("https://") || value.startsWith("http://") || value.startsWith("/api/media/");
+                if (!allowed || value.length() > 2048) throw new IllegalArgumentException("Invalid profilePhotoUrl.");
                 user.setProfilePhotoUrl(value);
             }
             if (updatedUser.lookingFor() != null) {

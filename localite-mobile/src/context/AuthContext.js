@@ -104,7 +104,7 @@ export function AuthProvider({ children }) {
         setUser({ ...profile, ...identity });
 
         // The version check prevents a late response from restoring a signed-out account.
-        void request('/users/me', { timeout: 4000, fallback: null })
+        void request('/users/me', { timeout: 4000 })
           .then(async (freshProfile) => {
             if (!freshProfile || !isCurrent()) return;
             await AsyncStorage.setItem('user', JSON.stringify(freshProfile));

@@ -1,275 +1,371 @@
-import { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { getEventById, rsvpToEvent, awardXp, getEventRsvps, buyTicket } from '../../services/api';
+import { formatDate } from '../../utils/format';
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   CalendarBlank,
-  Clock,
   MapPin,
-  ChatCircle,
   Users,
-  NavigationArrow,
   ShareNetwork,
-  ShieldCheck,
+  CheckCircle,
+  Clock,
+  QrCode,
+  ChatCircleDots,
+  NavigationArrow,
+  Images,
+  UserPlus,
+  PencilSimple,
+  Scan,
+  Trophy,
+  Star,
+  Flag,
+  Trash,
 } from '@phosphor-icons/react';
+import { useAuth } from '../../context/AuthContext';
+import { useAction, useResource } from '../../hooks/useResource';
+import { cancelRsvp, deleteEvent, getEventById, getTicket, rsvpToEvent } from '../../services/api';
+import { AuthMedia } from '../../components/AuthMedia';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  ConfirmDialog,
+  ErrorBanner,
+  GroupedList,
+  Page,
+  ResourceState,
+  SectionHeader,
+  SettingRow,
+} from '../../components/UI';
 
-const EventDetailPage = () => {
+export default function EventDetailPage() {
   const { id } = useParams();
+  const eventId = Number(id);
   const navigate = useNavigate();
-  const [event, setEvent] = useState(null);
-  const [rsvps, setRsvps] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [rsvpLoading, setRsvpLoading] = useState(false);
+  const { user } = useAuth();
+  const action = useAction();
+  const [notice, setNotice] = useState('');
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const handleRsvp = async () => {
-    setRsvpLoading(true);
-    try {
-      if (event.cost > 0) {
-        await buyTicket(id);
-      }
-      await rsvpToEvent(id);
+  const resource = useResource(async () => {
+    if (!Number.isSafeInteger(eventId) || eventId <= 0) throw new Error('Invalid event ID.');
+    const event = await getEventById(eventId);
+    let ticket = null;
+    if (user?.id) {
       try {
-        await awardXp('ATTEND_EVENT');
-      } catch {
-        // Attendance is valid even when XP cannot be awarded.
+        ticket = await getTicket(eventId);
+      } catch (err) {
+        if (err.status !== 404) throw err;
       }
-      alert('Successfully requested invitation! (+50 XP)');
-      const data = await getEventById(id);
-      setEvent(data);
+    }
+    return { event, ticket };
+  }, [eventId, user?.id]);
+
+  const event = resource.data?.event;
+  const ticket = resource.data?.ticket;
+  const host = !!user?.id && event?.host?.id === user.id;
+  const confirmed = ['GOING', 'ATTENDED'].includes(ticket?.status);
+
+  const shareEvent = async () => {
+    if (!event) return;
+    const text = `${event.title}\n${formatDate(event.date)}\n${event.location}\n${window.location.href}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: event.title, text, url: window.location.href });
+      } else {
+        await navigator.clipboard.writeText(window.location.href);
+        setNotice('Event link copied to clipboard.');
+      }
     } catch {
-      alert('Failed to request invitation.');
-    } finally {
-      setRsvpLoading(false);
+      // User cancelled share dialog
     }
   };
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [eventData, rsvpsData] = await Promise.all([getEventById(id), getEventRsvps(id)]);
-        setEvent(eventData);
-        setRsvps(rsvpsData);
-      } catch (error) {
-        console.error('Failed to fetch event data', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchData();
-  }, [id]);
+  const join = async () => {
+    setNotice('');
+    const result = await action.run(() => rsvpToEvent(eventId));
+    if (result.ok) {
+      await resource.reload();
+      setNotice(
+        result.value.status === 'WAITLIST'
+          ? 'You are on the waitlist. The organizer can confirm your place when there is room.'
+          : 'You are going! Your entry pass is ready.',
+      );
+    }
+  };
 
-  if (loading) {
-    return (
-      <div className="flex h-[60vh] items-center justify-center">
-        <div className="w-8 h-8 border-2 border-accent border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
-  }
+  const handleCancel = async () => {
+    const result = await action.run(() => cancelRsvp(eventId));
+    setConfirmCancel(false);
+    if (result.ok) {
+      await resource.reload();
+      setNotice('Reservation cancelled.');
+    }
+  };
 
-  if (!event) {
-    return (
-      <div className="flex flex-col h-[60vh] items-center justify-center">
-        <h1 className="text-title text-fg mb-4">Event not found</h1>
-        <button onClick={() => navigate('/explore')} className="btn-primary">
-          Back to explore
-        </button>
-      </div>
-    );
-  }
+  const handleDelete = async () => {
+    const result = await action.run(() => deleteEvent(eventId));
+    setConfirmDelete(false);
+    if (result.ok) navigate('/my-events', { replace: true });
+  };
 
-  const formattedDate = event.date
-    ? new Date(event.date).toLocaleDateString('en-US', {
-        month: 'long',
-        day: 'numeric',
-        year: 'numeric',
-      })
-    : 'Date TBD';
-
-  const formattedTime = event.date
-    ? new Date(event.date).toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-    : 'Time TBD';
+  const mapsHref = event?.latitude != null && event?.longitude != null
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${event.latitude},${event.longitude}`)}`
+    : event?.location
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location)}`
+      : null;
 
   return (
-    <div className="min-h-screen bg-white">
-      {/* Cover image */}
-      <div className="relative w-full max-h-[480px] aspect-[21/9] overflow-hidden bg-bg-subtle">
-        <img
-          className="w-full h-full object-cover"
-          src={
-            event.imageUrl ||
-            'https://lh3.googleusercontent.com/aida-public/AB6AXuBZTlEW44hzhEmQbUmglulHRvRbxqYNSgRkw-p_FQlYZFui7hQQM3sRT-MwD4Cy53f6XLW5TuN6XYrDT8K5xVnVvjQyCkHmKooNcq4ziTDdJ9vVYktY3ROLIBXl5qIQsCTLf1rWRDPTlIwkB502ixRoKBY8vfFpOXWCeHwWSSB6ekDmUpygDg9L885nEX1XhRcCG0oBrMKUJFoSXnXnzFHRBLwpV6leCR3c2b_2COlZxiDcSKbjG6YzIw'
-          }
-          alt={event.title}
-        />
-      </div>
+    <Page
+      maxWidth="max-w-3xl"
+      eyebrow={event ? [event.category || 'Gathering', event.eventType].filter(Boolean).join(' · ') : undefined}
+      title={event?.title || 'Gathering'}
+      actions={
+        event && (
+          <Button variant="secondary" size="sm" onClick={shareEvent}>
+            <ShareNetwork size={16} /> Share
+          </Button>
+        )
+      }
+    >
+      {action.error && <ErrorBanner message={action.error} />}
+      {notice && (
+        <div className="rounded-2xl border border-accent/25 bg-accent-subtle px-4 py-3 text-sm text-accent">
+          {notice}
+        </div>
+      )}
 
-      {/* Content */}
-      <section className="max-w-content mx-auto px-6 py-12">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
-          {/* Left: Event info */}
-          <div className="lg:col-span-8 space-y-8">
-            {/* Header */}
-            <div>
-              <span className="tag text-micro mb-3 inline-block">{event.category || 'Event'}</span>
-              <h1 className="text-display-sm md:text-display text-fg mb-4">{event.title}</h1>
-
-              {/* Meta row */}
-              <div className="flex flex-wrap gap-6 text-body-sm text-fg-muted">
-                <span className="flex items-center gap-2">
-                  <CalendarBlank size={16} weight="bold" className="text-accent" />
-                  {formattedDate}
-                </span>
-                <span className="flex items-center gap-2">
-                  <Clock size={16} weight="bold" className="text-accent" />
-                  {formattedTime}
-                </span>
-                <span className="flex items-center gap-2">
-                  <MapPin size={16} weight="bold" className="text-accent" />
-                  {event.location}
-                </span>
-              </div>
-            </div>
-
-            {/* Description */}
-            <div className="border-t border-border pt-8">
-              <h2 className="text-title-sm text-fg mb-4">About this event</h2>
-              <div className="text-body text-fg-muted leading-relaxed space-y-4">
-                <p>{event.description || 'Join us for this community event. More details coming soon.'}</p>
-                {event.rules && <p className="font-medium text-fg">Rules: {event.rules}</p>}
-              </div>
-
-              {/* Stats */}
-              <div className="grid grid-cols-3 gap-4 mt-8">
-                <div className="bg-bg-subtle px-4 py-4 rounded-md">
-                  <span className="block text-caption text-fg-muted mb-1">Host</span>
-                  <span className="text-body-sm font-semibold text-fg">
-                    {event.host?.username || 'Localite'}
-                  </span>
-                </div>
-                <div className="bg-bg-subtle px-4 py-4 rounded-md">
-                  <span className="block text-caption text-fg-muted mb-1">Capacity</span>
-                  <span className="text-body-sm font-semibold text-fg">
-                    {event.maxAttendees > 0 ? `${event.maxAttendees} spots` : 'Unlimited'}
-                  </span>
-                </div>
-                <div className="bg-bg-subtle px-4 py-4 rounded-md">
-                  <span className="block text-caption text-fg-muted mb-1">Attending</span>
-                  <span className="text-body-sm font-semibold text-fg">{event.attendees || 0} people</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Attendees */}
-            <div className="border-t border-border pt-8">
-              <div className="flex justify-between items-center mb-4">
-                <h2 className="text-title-sm text-fg">Attendees</h2>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => navigate(`/events/${id}/chat`)}
-                    className="btn-ghost text-sm py-2 px-4"
-                  >
-                    <ChatCircle size={16} weight="bold" />
-                    Chat
-                  </button>
-                  <button
-                    onClick={() => navigate(`/events/${id}/participants`)}
-                    className="btn-ghost text-sm py-2 px-4"
-                  >
-                    <Users size={16} weight="bold" />
-                    All guests
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-4">
-                {rsvps.slice(0, 6).map((rsvp, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => navigate(`/profile/u/${rsvp.user.id}`)}
-                    className="flex flex-col items-center gap-2 group"
-                  >
-                    <div className="w-12 h-12 rounded-full overflow-hidden border border-border group-hover:border-accent transition-colors">
-                      <img
-                        className="w-full h-full object-cover"
-                        src={
-                          rsvp.user.avatarUrl ||
-                          `https://api.dicebear.com/7.x/notionists/svg?seed=${rsvp.user.username}&backgroundColor=b9c7e4`
-                        }
-                        alt={rsvp.user.username}
-                      />
-                    </div>
-                    <span className="text-caption text-fg-muted group-hover:text-accent transition-colors">
-                      {rsvp.user.username}
-                    </span>
-                  </button>
-                ))}
-                {rsvps.length > 6 && (
-                  <button
-                    onClick={() => navigate(`/events/${id}/participants`)}
-                    className="w-12 h-12 rounded-full bg-bg-subtle flex items-center justify-center border border-border text-caption text-fg-muted hover:border-accent hover:text-accent transition-colors"
-                  >
-                    +{rsvps.length - 6}
-                  </button>
-                )}
-                {rsvps.length === 0 && (
-                  <p className="text-body-sm text-fg-muted">Be the first to join this event.</p>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Right: Action sidebar */}
-          <div className="lg:col-span-4">
-            <div className="card p-6 sticky top-20 space-y-6">
-              {/* Price */}
-              <div>
-                <span className="text-caption text-fg-muted">Price</span>
-                <p className="text-title text-fg">
-                  {event.cost > 0 ? `$${event.cost}` : 'Free'}
-                  {event.cost > 0 && <span className="text-body-sm text-fg-muted ml-1">/ person</span>}
-                </p>
-              </div>
-
-              {/* Buttons */}
-              <div className="space-y-3">
-                <button onClick={handleRsvp} disabled={rsvpLoading} className="btn-primary w-full py-3">
-                  {rsvpLoading ? 'Processing...' : 'Join this event'}
-                </button>
-                <button className="btn-ghost w-full py-3">
-                  <ShareNetwork size={16} weight="bold" />
-                  Share
-                </button>
-              </div>
-
-              <div className="border-t border-border pt-4 flex items-center gap-2 text-caption text-fg-muted">
-                <ShieldCheck size={16} weight="bold" className="text-accent" />
-                Verified by Localite
-              </div>
-            </div>
-
-            {/* Venue card */}
-            <div className="card p-6 mt-4">
-              <h3 className="text-body font-semibold text-fg mb-3">Venue</h3>
-              <div className="rounded-sm overflow-hidden h-40 mb-3 bg-bg-subtle">
-                <img
-                  className="w-full h-full object-cover"
-                  src="https://lh3.googleusercontent.com/aida-public/AB6AXuB6Kun2P3C71Xl9JyqewIWoVJCjlBSHG2VCgx20NjH25chXKhBrG87vSq9jCXJ2StjJ7c75NWwRKpaCkUp4NDNPyMZo1hb50LLLoQEbGb1TYSMy8kBa2K9oxQf2_TvjNNS83Rgs9rtiWuhRMHqwOswFMRahjngD78ozHQq1N24Zwdw8xXWYEsRyUFy6Axup2eJ32YhQwciGgsOqRC4hK41hOOUR5i94TlgSSTAW6XC6hLNKf2bfEDsrTQ"
-                  alt="Map view"
+      <ResourceState resource={resource}>
+        {event && (
+          <>
+            {event.imageUrl && (
+              <div className="overflow-hidden rounded-card border border-border bg-bg-subtle">
+                <AuthMedia
+                  src={event.imageUrl}
+                  alt={event.title}
+                  className="max-h-[360px] w-full object-cover"
                 />
               </div>
-              <p className="text-body-sm font-medium text-fg mb-2">{event.location}</p>
-              <button className="text-caption text-accent font-medium flex items-center gap-1 hover:underline">
-                <NavigationArrow size={14} weight="bold" />
-                Get directions
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-    </div>
-  );
-};
+            )}
 
-export default EventDetailPage;
+            <Card className="space-y-4">
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-subtle text-accent">
+                  <CalendarBlank size={20} />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-fg">{formatDate(event.date)}</p>
+                  <p className="text-xs text-fg-muted">Date & time</p>
+                </div>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-subtle text-accent">
+                    <MapPin size={20} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-fg">{event.location}</p>
+                    <p className="text-xs text-fg-muted">Meeting place</p>
+                  </div>
+                </div>
+                {mapsHref && (
+                  <a
+                    href={mapsHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="shrink-0 text-xs font-semibold text-accent hover:underline"
+                  >
+                    Directions
+                  </a>
+                )}
+              </div>
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-subtle text-accent">
+                  <Users size={20} />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-fg">
+                    {event.attendees ?? 0} attending
+                  </p>
+                  <p className="text-xs text-fg-muted">
+                    {event.maxAttendees > 0
+                      ? `${event.maxAttendees} places available in total`
+                      : 'Open gathering'}
+                  </p>
+                </div>
+              </div>
+            </Card>
+
+            {!host && (
+              Number(event.cost) > 0 ? (
+                <Card className="space-y-1.5 border-orange/30 bg-orange-subtle">
+                  <Badge tone="orange">${event.cost}</Badge>
+                  <h2 className="text-base font-semibold text-fg pt-1">
+                    Paid booking is not available yet
+                  </h2>
+                  <p className="text-sm text-fg-muted">
+                    This event has a fee. No payment or ticket will be issued until paid booking is enabled.
+                  </p>
+                </Card>
+              ) : !ticket || ['DECLINED', 'INVITED'].includes(ticket.status) ? (
+                <Button className="w-full" size="lg" busy={action.busy} onClick={join}>
+                  {ticket?.status === 'INVITED' ? 'Accept invitation' : 'Join this gathering'}
+                </Button>
+              ) : (
+                <Card className="space-y-3 border-accent/25 bg-accent-subtle">
+                  <div className="flex items-center gap-2 text-accent">
+                    {ticket.status === 'WAITLIST' ? (
+                      <Clock size={22} />
+                    ) : (
+                      <CheckCircle size={22} weight="fill" />
+                    )}
+                    <h2 className="text-base font-semibold text-fg">
+                      {ticket.status === 'WAITLIST'
+                        ? 'You are on the waitlist'
+                        : ticket.status === 'ATTENDED'
+                          ? 'You were there'
+                          : 'You are going'}
+                    </h2>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {confirmed && (
+                      <Button onClick={() => navigate(`/events/${eventId}/ticket`)}>
+                        <QrCode size={17} /> View entry pass
+                      </Button>
+                    )}
+                    {ticket.status !== 'ATTENDED' && (
+                      <Button variant="secondary" onClick={() => setConfirmCancel(true)}>
+                        Cancel reservation
+                      </Button>
+                    )}
+                  </div>
+                </Card>
+              )
+            )}
+
+            <div>
+              <SectionHeader title="About this gathering" />
+              <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-fg-muted">
+                {event.description || 'The organizer has not added a description.'}
+              </p>
+            </div>
+
+            {event.rules && (
+              <Card>
+                <h2 className="text-base font-semibold text-fg">Good to know</h2>
+                <p className="mt-1.5 whitespace-pre-wrap text-sm text-fg-muted">{event.rules}</p>
+              </Card>
+            )}
+
+            {event.host && (
+              <GroupedList title="Your organizer">
+                <SettingRow
+                  title={event.host.username}
+                  detail={host ? 'That is you' : 'View organizer profile'}
+                  trailing={<Avatar user={event.host} size="md" />}
+                  last
+                  onClick={() => navigate(host ? '/settings' : `/profile/${event.host.id}`)}
+                />
+              </GroupedList>
+            )}
+
+            {(host || confirmed) && (
+              <GroupedList title="Together, before and after">
+                <SettingRow
+                  icon={ChatCircleDots}
+                  title="Event chat"
+                  onClick={() => navigate(`/events/${eventId}/chat`)}
+                />
+                <SettingRow
+                  icon={Users}
+                  title="Attendees"
+                  onClick={() => navigate(`/events/${eventId}/participants`)}
+                />
+                <SettingRow
+                  icon={NavigationArrow}
+                  title="Live location"
+                  onClick={() => navigate(`/events/${eventId}/map`)}
+                />
+                <SettingRow
+                  icon={Images}
+                  title="Memories"
+                  last
+                  onClick={() => navigate(`/events/${eventId}/media`)}
+                />
+              </GroupedList>
+            )}
+
+            {host && (
+              <GroupedList title="Organizer tools">
+                <SettingRow
+                  icon={UserPlus}
+                  tone="blue"
+                  title="Manage attendees"
+                  onClick={() => navigate(`/events/${eventId}/participants`)}
+                />
+                <SettingRow
+                  icon={PencilSimple}
+                  tone="blue"
+                  title="Edit gathering"
+                  onClick={() => navigate(`/events/${eventId}/edit`)}
+                />
+                <SettingRow
+                  icon={Scan}
+                  tone="blue"
+                  title="Check in an entry pass"
+                  onClick={() => navigate(`/events/${eventId}/checkin`)}
+                />
+                <SettingRow
+                  icon={Trophy}
+                  tone="blue"
+                  title="Teams & results"
+                  last
+                  onClick={() => navigate(`/matches/${eventId}/teams`)}
+                />
+              </GroupedList>
+            )}
+
+            <div className="flex flex-wrap gap-2 pt-2">
+              {ticket?.status === 'ATTENDED' && !host && (
+                <Button variant="secondary" onClick={() => navigate(`/events/${eventId}/review`)}>
+                  <Star size={16} /> Review this gathering
+                </Button>
+              )}
+              {!host ? (
+                <Button variant="secondary" onClick={() => navigate(`/report/event/${eventId}`)}>
+                  <Flag size={16} /> Report gathering
+                </Button>
+              ) : (
+                <Button variant="danger-outline" onClick={() => setConfirmDelete(true)}>
+                  <Trash size={16} /> Delete gathering
+                </Button>
+              )}
+            </div>
+          </>
+        )}
+      </ResourceState>
+
+      <ConfirmDialog
+        open={confirmCancel}
+        title="Cancel your reservation?"
+        message="Your place will become available to someone else."
+        confirmLabel="Cancel reservation"
+        danger
+        busy={action.busy}
+        onCancel={() => setConfirmCancel(false)}
+        onConfirm={handleCancel}
+      />
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete this event?"
+        message="Its tickets, chat, reviews, and shared memories will also be removed."
+        confirmLabel="Delete event"
+        danger
+        busy={action.busy}
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={handleDelete}
+      />
+    </Page>
+  );
+}

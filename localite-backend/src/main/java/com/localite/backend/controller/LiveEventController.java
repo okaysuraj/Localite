@@ -37,6 +37,7 @@ public class LiveEventController {
     }
     @DeleteMapping("/{eventId}/location")
     public Map<String,Object> stop(@PathVariable Long eventId,Principal principal){
+        access.participant(eventId,principal);
         var actor=access.actor(principal);var members=positions.get(eventId);if(members!=null)members.remove(actor.getId());
         live.convertAndSend("/topic/event/"+eventId+"/location",(Object)Map.of("userId",actor.getId(),"stopped",true));
         return Map.of("sharing",false);

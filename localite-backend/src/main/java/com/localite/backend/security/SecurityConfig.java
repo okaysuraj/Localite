@@ -33,8 +33,18 @@ public class SecurityConfig {
             }))
             .csrf(csrf -> csrf.disable())
             .authorizeHttpRequests(auth -> auth
+                .requestMatchers("/actuator/health").permitAll()
                 .requestMatchers("/api/auth/sync-user").authenticated()
-                .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/events", "/api/events/**", "/api/categories", "/api/categories/**").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.GET,
+                    "/api/events/recommended",
+                    "/api/events/my-events",
+                    "/api/events/*/messages",
+                    "/api/events/*/ticket",
+                    "/api/events/*/rsvps",
+                    "/api/events/*/media",
+                    "/api/events/*/locations"
+                ).authenticated()
+                .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/events", "/api/events/*", "/api/categories", "/api/categories/**").permitAll()
                 .requestMatchers("/api/auth/**", "/ws/**", "/api/ws/**").permitAll()
                 .anyRequest().authenticated()
             )

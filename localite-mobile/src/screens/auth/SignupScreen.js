@@ -46,7 +46,12 @@ export default function SignupScreen({ navigation }) {
       <View style={[ui.row, { alignItems: 'center', marginBottom: 4 }]}>
         <Switch accessibilityLabel="Agree to the Terms of Service and Privacy Policy" value={agreeTerms} onValueChange={setAgreeTerms}
           disabled={busy} trackColor={{ true: palette.green }} />
-        <Text style={[ui.caption, { flex: 1 }]}>I agree to the Terms of Service and Privacy Policy.</Text>
+        <Text style={[ui.caption, { flex: 1 }]}>
+          I agree to the{' '}
+          <Text style={ui.link} onPress={() => navigation.navigate('TermsOfService')}>Terms of Service</Text>
+          {' '}and{' '}
+          <Text style={ui.link} onPress={() => navigation.navigate('PrivacyPolicy')}>Privacy Policy</Text>.
+        </Text>
       </View>
       <Action title="Create account" busy={loading} disabled={googleLoading} onPress={() => perform(false)} icon="arrow-forward" />
     </Card>

@@ -81,8 +81,11 @@ public class EventController {
             throw new IllegalArgumentException("Invalid event cost.");
         for (String value : new String[]{input.description(),input.rules(),input.category(),input.skillLevel()})
             if(value!=null && value.length()>255) throw new IllegalArgumentException("Event text must be at most 255 characters.");
-        if (input.imageUrl()!=null && (!input.imageUrl().isBlank() && (!input.imageUrl().startsWith("http") || input.imageUrl().length()>2048)))
-            throw new IllegalArgumentException("Invalid cover image.");
+        if (input.imageUrl()!=null && !input.imageUrl().isBlank()) {
+            String url = input.imageUrl().trim();
+            boolean allowed = url.startsWith("https://") || url.startsWith("http://") || url.startsWith("/api/media/");
+            if (!allowed || url.length() > 2048) throw new IllegalArgumentException("Invalid cover image.");
+        }
         if(input.latitude()!=null && (!Double.isFinite(input.latitude()) || Math.abs(input.latitude())>90)
             || input.longitude()!=null && (!Double.isFinite(input.longitude()) || Math.abs(input.longitude())>180))
             throw new IllegalArgumentException("Invalid coordinates.");
@@ -123,6 +126,9 @@ public class EventController {
             input.rules()==null?event.getRules():input.rules(),input.eventType()==null?event.getEventType():input.eventType(),input.date()==null?event.getDate():input.date(),
             input.location()==null?event.getLocation():input.location(),input.maxAttendees()==null?event.getMaxAttendees():input.maxAttendees(),input.imageUrl()==null?event.getImageUrl():input.imageUrl(),
             input.latitude()==null?event.getLatitude():input.latitude(),input.longitude()==null?event.getLongitude():input.longitude(),"NONE",null);
+        if (input.maxAttendees() != null && input.maxAttendees() > 0 && input.maxAttendees() < event.getAttendees()) {
+            throw new IllegalArgumentException("Capacity cannot be less than current confirmed attendees.");
+        }
         fill(event,merged);return events.save(event);
     }
     @DeleteMapping("/{eventId}")

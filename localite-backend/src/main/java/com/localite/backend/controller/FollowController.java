@@ -27,8 +27,9 @@ public class FollowController {
     }
 
     @PostMapping("/{userId}/follow")
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<?> followUser(@PathVariable Long userId, Principal principal) {
-        access.recipient(userId,principal);
+        access.recipient(userId, principal);
         if (principal == null) return ResponseEntity.status(401).body("Unauthorized");
 
         Optional<User> followerOpt = userRepository.findByFirebaseUid(principal.getName());
@@ -46,8 +47,12 @@ public class FollowController {
                 return ResponseEntity.badRequest().body("Already following this user.");
             }
 
-            Follow follow = new Follow(follower, following);
-            return ResponseEntity.ok(followRepository.save(follow));
+            Follow saved = followRepository.save(new Follow(follower, following));
+            return ResponseEntity.ok(java.util.Map.of(
+                    "id", saved.getId(),
+                    "following", true,
+                    "user", com.localite.backend.dto.ProfileView.publicProfile(following)
+            ));
         }
 
         return ResponseEntity.badRequest().body("User not found");
@@ -72,18 +77,22 @@ public class FollowController {
 
     @GetMapping("/{userId}/followers")
     public ResponseEntity<?> getFollowers(@PathVariable Long userId, Principal principal) {
+        User actor = access.actor(principal);
+        if (!actor.getId().equals(userId)) access.recipient(userId, principal);
         List<User> followers = followRepository.findByFollowingId(userId).stream()
                 .map(Follow::getFollower)
                 .collect(Collectors.toList());
-        return ResponseEntity.ok(followers.stream().filter(u -> !u.isBanned() && !access.blocked(access.actor(principal).getId(),u.getId())).limit(100).map(com.localite.backend.dto.ProfileView::publicProfile).toList());
+        return ResponseEntity.ok(followers.stream().filter(u -> !u.isBanned() && !access.blocked(actor.getId(), u.getId())).limit(100).map(com.localite.backend.dto.ProfileView::publicProfile).toList());
     }
 
     @GetMapping("/{userId}/following")
     public ResponseEntity<?> getFollowing(@PathVariable Long userId, Principal principal) {
+        User actor = access.actor(principal);
+        if (!actor.getId().equals(userId)) access.recipient(userId, principal);
         List<User> following = followRepository.findByFollowerId(userId).stream()
                 .map(Follow::getFollowing)
                 .collect(Collectors.toList());
-        return ResponseEntity.ok(following.stream().filter(u -> !u.isBanned() && !access.blocked(access.actor(principal).getId(),u.getId())).limit(100).map(com.localite.backend.dto.ProfileView::publicProfile).toList());
+        return ResponseEntity.ok(following.stream().filter(u -> !u.isBanned() && !access.blocked(actor.getId(), u.getId())).limit(100).map(com.localite.backend.dto.ProfileView::publicProfile).toList());
     }
 
     @GetMapping("/{userId}/is-following")

@@ -16,9 +16,10 @@ module.exports = ({ config }) => {
     process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim() ||
     client?.oauth_client?.find((entry) => entry.client_type === 3)?.client_id;
   const iosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID?.trim();
-  const candidateMapsKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() || config.android?.config?.googleMaps?.apiKey || '';
+  const candidateMapsKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() || '';
   const mapsKey = /^AIza[\w-]{30,}$/.test(candidateMapsKey) && !/mock|example|your_/i.test(candidateMapsKey) ? candidateMapsKey : null;
-  const { googleMaps: previousMaps, ...androidConfig } = config.android?.config || {};
+  const { googleMaps: _previousAndroidMaps, ...androidConfig } = config.android?.config || {};
+  const { googleMapsApiKey: _previousIosMaps, ...iosConfig } = config.ios?.config || {};
   const plugins = (config.plugins || []).filter(
     (entry) => (Array.isArray(entry) ? entry[0] : entry) !== 'react-native-nitro-google-signin',
   );
@@ -29,12 +30,23 @@ module.exports = ({ config }) => {
       : {},
   ]);
 
-  for (const plugin of ['expo-image-picker', 'expo-notifications', 'expo-audio', 'expo-asset']) {
-    if (!plugins.some(entry => (Array.isArray(entry) ? entry[0] : entry) === plugin)) plugins.push(plugin);
+  for (const plugin of [
+    'expo-image-picker',
+    'expo-notifications',
+    'expo-audio',
+    'expo-asset',
+    'expo-camera',
+    'expo-location',
+  ]) {
+    if (!plugins.some((entry) => (Array.isArray(entry) ? entry[0] : entry) === plugin)) plugins.push(plugin);
   }
 
   return {
     ...config,
+    ios: {
+      ...config.ios,
+      config: { ...iosConfig, ...(mapsKey ? { googleMapsApiKey: mapsKey } : {}) },
+    },
     android: {
       ...config.android,
       config: { ...androidConfig, ...(mapsKey ? { googleMaps: { apiKey: mapsKey } } : {}) },
@@ -44,7 +56,7 @@ module.exports = ({ config }) => {
     extra: {
       ...config.extra,
       googleSignIn: { webClientId, iosClientId },
-      maps: { nativeAndroidEnabled: !!mapsKey },
+      maps: { nativeAndroidEnabled: !!mapsKey, nativeIosEnabled: !!mapsKey },
       // Firebase client identifiers are public configuration, never Admin credentials.
       ...(client
         ? {

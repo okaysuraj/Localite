@@ -1,4 +1,4 @@
-import { Text, TouchableOpacity, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { getSuggestedPartners } from '../../services/api';
 import { useResource } from '../../hooks/useResource';
 import { Action, Card, Page, PersonAvatar, ResourceState, ui } from '../../components/ui/Screen';

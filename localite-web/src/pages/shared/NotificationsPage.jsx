@@ -1,146 +1,90 @@
-import { useState, useEffect } from 'react';
+import { formatDate } from '../../utils/format';
+import { useNavigate } from 'react-router-dom';
+import { Bell } from '@phosphor-icons/react';
+import { useNotifications } from '../../context/NotificationContext';
+import { useAction, useResource } from '../../hooks/useResource';
 import { getNotifications, markNotificationAsRead } from '../../services/api';
-
-import { Bell, CalendarCheck, ShieldCheck, CircleNotch } from '@phosphor-icons/react';
+import { Badge, Card, ErrorBanner, Page, ResourceState } from '../../components/UI';
 
 export default function NotificationsPage() {
-  const [activeTab, setActiveTab] = useState('ACTIVITY');
-  const [notifications, setNotifications] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
+  const { refreshUnread } = useNotifications();
+  const action = useAction();
+  const resource = useResource(getNotifications);
 
-  const fetchData = () =>
-    getNotifications().then((data) => {
-      setNotifications(data);
-      setLoading(false);
-    });
-
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const handleMarkAsRead = async (id) => {
-    try {
-      await markNotificationAsRead(id);
-      fetchData();
-    } catch (err) {
-      console.error(err);
+  const openNotification = async (item) => {
+    if (!item.read && !item.isRead) {
+      await action.run(() => markNotificationAsRead(item.id));
+      await refreshUnread();
+      resource.setData((prev) =>
+        (prev || []).map((n) => (n.id === item.id ? { ...n, read: true, isRead: true } : n)),
+      );
+    }
+    const targetId = Number(item.targetId);
+    if (item.route === 'DirectMessage' && Number.isSafeInteger(targetId) && targetId > 0) {
+      navigate(`/messages/${targetId}`);
+    } else if (item.route === 'EventDetail' && Number.isSafeInteger(targetId) && targetId > 0) {
+      navigate(`/events/${targetId}`);
+    } else if (item.route === 'SafetyCenter') {
+      navigate('/settings/safety');
+    } else if (item.route === 'MessagesInbox') {
+      navigate('/messages');
     }
   };
 
+  const list = resource.data || [];
+
   return (
-    <main className="max-w-4xl mx-auto px-6 py-24 min-h-screen font-sans text-[var(--fg)] animate-fade-in">
-      {/* Header */}
-      <header className="mb-10 flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[var(--border)] pb-8">
-        <div>
-          <span className="text-[11px] font-semibold text-[var(--accent)] uppercase tracking-wider mb-2 block">
-            System & Community Updates
-          </span>
-          <h1 className="text-3xl md:text-4xl font-semibold tracking-tight text-[var(--fg)]">
-            Notifications
-          </h1>
-          <p className="text-sm text-[var(--fg-muted)] mt-1">
-            Real-time activity regarding gathering invitations, matches, and safety advisories.
-          </p>
-        </div>
-      </header>
-
-      {/* Tabs */}
-      <div className="flex gap-8 border-b border-[var(--border)] mb-8">
-        <button
-          className={`pb-3 text-xs font-semibold uppercase tracking-wider transition-colors relative ${
-            activeTab === 'ACTIVITY'
-              ? 'text-[var(--accent)]'
-              : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
-          }`}
-          onClick={() => setActiveTab('ACTIVITY')}
-        >
-          Activity
-          {activeTab === 'ACTIVITY' && (
-            <div className="absolute bottom-[-1px] left-0 w-full h-[2px] bg-[var(--accent)]"></div>
-          )}
-        </button>
-        <button
-          className={`pb-3 text-xs font-semibold uppercase tracking-wider transition-colors relative ${
-            activeTab === 'COMMUNITY'
-              ? 'text-[var(--accent)]'
-              : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
-          }`}
-          onClick={() => setActiveTab('COMMUNITY')}
-        >
-          Community
-          {activeTab === 'COMMUNITY' && (
-            <div className="absolute bottom-[-1px] left-0 w-full h-[2px] bg-[var(--accent)]"></div>
-          )}
-        </button>
-      </div>
-
-      {/* Content */}
-      {loading ? (
-        <div className="flex justify-center py-20">
-          <CircleNotch size={24} className="animate-spin text-[var(--accent)]" />
-        </div>
-      ) : notifications.length === 0 ? (
-        <div className="text-center py-24 bg-[var(--bg-subtle)] rounded-card border border-[var(--border)] p-8">
-          <Bell size={32} className="mx-auto text-[var(--fg-muted)] mb-3" />
-          <p className="text-sm font-semibold text-[var(--fg)]">No Unread Notifications</p>
-          <p className="text-xs text-[var(--fg-muted)] mt-1">
-            You are completely up to date with your community schedule.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {notifications.map((notif) => {
-            const timeStr = notif.createdAt
-              ? new Date(notif.createdAt).toLocaleDateString([], {
-                  month: 'short',
-                  day: 'numeric',
-                })
-              : '';
-            const isRead = notif.read;
-
+    <Page
+      maxWidth="max-w-3xl"
+      eyebrow="ACTIVITY"
+      title="Notifications"
+      subtitle="Updates about events, messages, connections, and safety alerts."
+    >
+      {action.error && <ErrorBanner message={action.error} />}
+      <ResourceState
+        resource={resource}
+        empty={
+          !resource.loading && list.length === 0
+            ? {
+                icon: Bell,
+                title: 'You are all caught up',
+                detail: 'New activity and invitations will appear here.',
+              }
+            : null
+        }
+      >
+        <div className="space-y-2.5">
+          {list.map((item) => {
+            const unread = !item.read && !item.isRead;
             return (
-              <div
-                key={notif.id}
-                onClick={() => handleMarkAsRead(notif.id)}
-                className={`p-5 rounded-card border transition-all cursor-pointer flex items-start justify-between gap-4 ${
-                  isRead
-                    ? 'bg-[var(--bg)] border-[var(--border)] opacity-60'
-                    : 'bg-[var(--bg-subtle)] border-[var(--border)] hover:border-[var(--accent)]'
-                }`}
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => openNotification(item)}
+                className="w-full text-left"
               >
-                <div className="flex items-start gap-3.5">
-                  <div
-                    className={`w-9 h-9 rounded-card flex items-center justify-center shrink-0 ${
-                      notif.type === 'EVENT'
-                        ? 'bg-emerald-500/10 text-emerald-600'
-                        : 'bg-[var(--accent)]/10 text-[var(--accent)]'
-                    }`}
-                  >
-                    {notif.type === 'EVENT' ? <CalendarCheck size={18} /> : <ShieldCheck size={18} />}
-                  </div>
-
+                <Card
+                  className={`flex items-start justify-between gap-3 transition hover:border-accent/40 ${
+                    unread ? 'border-accent/35 bg-accent-subtle/40' : ''
+                  }`}
+                >
                   <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-                        {notif.type || 'NOTIFICATION'}
-                      </span>
-                      <span className="text-[10px] font-mono text-[var(--fg-muted)]">• {timeStr}</span>
-                    </div>
-                    <p className="text-xs text-[var(--fg)] leading-relaxed">{notif.message}</p>
+                    <p className="text-sm font-medium text-fg">{item.message}</p>
+                    <p className="text-xs text-fg-faint">{formatDate(item.createdAt)}</p>
                   </div>
-                </div>
-
-                {!isRead && (
-                  <span
-                    className="w-2 h-2 rounded-full bg-[var(--accent)] mt-1.5 shrink-0"
-                    title="Unread"
-                  ></span>
-                )}
-              </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {item.type && (
+                      <Badge tone={item.type === 'SAFETY' ? 'error' : 'neutral'}>{item.type}</Badge>
+                    )}
+                    {unread && <span className="h-2.5 w-2.5 rounded-full bg-accent" />}
+                  </div>
+                </Card>
+              </button>
             );
           })}
         </div>
-      )}
-    </main>
+      </ResourceState>
+    </Page>
   );
 }

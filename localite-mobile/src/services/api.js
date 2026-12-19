@@ -45,7 +45,6 @@ export const submitMatchResult = (data) => request('/leaderboard/submit-result',
 export const getMatchHistory = (id) => request(`/matches/history/${id}`);
 export const assignTeam = (eventId, userId, team) => request(`/matches/events/${eventId}/teams`, { method: 'POST', data: { userId: String(userId), team } });
 export const getSuggestedPartners = () => request('/matches/users');
-export const getSuggestedMatches = () => request('/matches/events');
 export const getNotifications = () => request('/notifications');
 export const markNotificationAsRead = (id) => request(`/notifications/${id}/read`, { method: 'PUT' });
 export const registerDevice = (token) => request('/devices', { method: 'POST', data: { token, platform: 'android' } });
@@ -58,9 +57,6 @@ export const getUserAnalytics = () => request('/users/me/analytics');
 export const getAdminAnalytics = () => request('/admin/analytics');
 export const getAdminReports = () => request('/admin/reports');
 export const banUser = (id) => request(`/admin/users/${id}/ban`, { method: 'POST' });
-// Legacy callers receive the backend's explicit availability response.
-export const buyTicket = (id) => request(`/monetization/buy-ticket/${id}`, { method: 'POST' });
-export const awardXp = (action) => request('/gamification/award', { method: 'POST', data: { action } });
 
 export const getLiveLocations = (id) => request(`/events/${id}/locations`);
 export const updateLiveLocation = (id, data) => request(`/events/${id}/location`, { method: 'POST', data });
